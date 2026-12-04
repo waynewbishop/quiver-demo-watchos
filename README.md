@@ -1,70 +1,33 @@
-# Quiver Demo for watchOS
+# True Effort Score Demo
 
-Most platforms capture heart rate, cadence, pace, and elevation — but process them through separate proprietary algorithms. A heart rate of 160 BPM means different things depending on context. Running uphill at a slow pace is genuinely hard. Jogging downhill at the same heart rate is recovery.
+The TES demo records outdoor and indoor runs with HealthKit and calculates True Effort Score using Quiver 1.6.0. The workout shows pace, time, distance, heart rate, manual splits, and effort when the required sensors are available. The summary shows the finalized score, time in each effort category, and heart rate relative to the personal baseline when available.
 
-This demo uses [Quiver](https://github.com/waynewbishop/quiver) to compute a **True Effort Score (TES)** that keeps all six signals — heart rate, pace, cadence, grade, vertical oscillation, and altitude — together as a single feature vector, rather than collapsing the workout to one number. The companion article, [Building an Effort Model](https://waynewbishop.github.io/quiver/documentation/quiver/building-an-effort-model), walks through the design this app implements.
+## Run on a watch
 
-## What changed in 1.4.0
+Open `quiver-demo-watchos.xcodeproj`, select the **TESDemoWatch** scheme, and choose a physical Apple Watch running watchOS 26.2 or later. Set your signing team for the container, watch app, and widget extension. Enable the App Group listed in the watch app and widget entitlements for both bundle IDs. Grant access to Health, Motion, and Location when prompted. Location enables outdoor grade and route capture. The project can also be built for the simulator to check the UI, but live running sensors require hardware.
 
-The 1.4.0 release rebuilt TES around `ResidualModel`, a Quiver primitive that wraps a fitted regressor and reports the gap between observed and predicted values. TES now runs **two models on separate jobs** instead of a single classifier:
+The app saves the workout to Health even when it lacks enough sensor data for TES. TES requires at least 60 seconds of scored active time. The summary reports sensor coverage so partial scores can be interpreted accordingly. It derives outdoor grade over a roughly 35-meter window and uses Quiver’s fixed 0.5% indoor grade. Both live sensor delivery and the coverage and grade thresholds need field testing.
 
-- A **`Ridge` baseline** predicts the heart rate the external workload *should* produce. A **`ResidualModel`** wraps it and reports the **residual** — observed minus expected heart rate. A positive residual means the heart is running hotter than the work explains: the signature of an *inflating* effect like heat, cardiac drift, or altitude.
-- A **`KNearestNeighbors` classifier**, bundled with its scaler in a **`Pipeline`**, labels each moment Easy, Steady, Tempo, or Hard by its resemblance to past efforts. It catches the *masking* effects the residual cannot — a downhill where heart rate stays high while the legs coast lands near other downhill samples and is labeled Easy regardless.
+The TES demo keeps the most recent summary and the Quiver baseline on the watch. The former simulated demo remains in the repository for reference and is excluded from the watch target.
 
-The score itself stays a returned **value**: a time-weighted load anchored so one hour held at threshold reads about `100`, climbing with both intensity and time with no ceiling. The residual is a parallel **diagnostic** displayed alongside the score — it never feeds into it.
 
-## How TES works
+## Watch face and Smart Stack
 
-`TrueEffortScore` follows Quiver's model idiom — `fit` returns a finished, immutable value, and we `score` runs against it:
+**Start Run** opens the TES demo’s workout picker from a circular slot. **Last Run** shows completed distance and, when available, True Effort Score in a rectangular slot or the Smart Stack. Tap it to open the full watch summary. The complications update after a run is saved or distance units change. **This Week** shows HealthKit running distance in a corner slot. It refreshes when the TES demo opens or saves a run and resets at the next local calendar week.
 
-```swift
-import Quiver
 
-// Fit once from the runner's labeled history, then score a run against it.
-let model = try TrueEffortScore.fit(history: pastRuns)
-let result = model.score(for: todaysRun)
+## Review runs on iPhone
 
-result.value             // ≈100 — one hour held at threshold effort
-result.residual          // observed − expected HR for the latest moment
-result.expectedHeartRate // what the workload predicts for that moment
-```
+Run the **TESDemo** scheme to open the TES demo and connect to Health. Today shows the latest run and this week’s mileage, elevation gain, and available TES. Runs lists available HealthKit running workouts, and Trends shows eight weeks of mileage, elevation gain when recorded, and TES with the number of scored runs in each total. A run detail includes its source, elapsed duration, distance, average pace, and the route and measurements HealthKit makes available. Scrubbing a chart aligns the cursor across the charts and route.
 
-Each `Segment` is one moment of a run, split into the two views the two halves consume. Heart rate is the baseline's *target*, so it never appears in the baseline's features — only in the classifier's:
+For workouts recorded in the TES demo with enough sensor coverage, Apple Watch queues the TES result and timeline for transfer to its paired iPhone. In the run detail, scrub the effort and recorded-versus-expected heart-rate charts alongside the route. HealthKit workouts without matching TES data remain available with their recorded metrics.
 
-- **Baseline features** — `[pace, cadence, grade, vertOsc, altitude]` → predicts expected heart rate.
-- **Classifier features** — `[hr, pace, cadence, grade, vertOsc]` → predicts the effort label.
+Imported workouts can show an estimated TES when HealthKit has enough overlapping heart rate, running speed, stride length, vertical oscillation, and (outdoors) route data. The TES demo estimates cadence from speed and step length and uses Quiver’s bundled classifier. Imports do not update the Watch baseline. If you previously granted access, use **Connect to Health** again to allow the additional running measurements.
 
-We fit `Ridge` rather than plain least squares because the workload signals overlap; the L2 penalty keeps the on-device fit from going singular. A `StandardScaler` is mandatory — the signals live on wildly different scales (cadence near `170`, grade between roughly `−3` and `+4`, altitude in the hundreds of metres). We fit the scaler once on the history and reuse it on every live sample. The fitted baseline reads back as inspectable math via `asExpression` — the anti-black-box.
+To compare repeat runs, use **Compare with Earlier Run** in the run detail. The overlaid routes help confirm the course, and the comparison shows pace, time, heart rate, and available TES for both runs.
 
-Re-fitting as the runner logs more sessions is the same `fit(history:)` call on a longer history. Everything runs on the wrist in pure Swift with zero dependencies.
+On Watch, **Run Settings** lets you choose the primary pace metric and configure timed work and recovery repeats. After saving a workout, you can optionally record session RPE on a 1–10 scale. The rating stays on Watch with the most recent run and does not affect TES.
 
-## Run it
+Run the replay and grade tests with Product → Test in the **TESDemoWatch** scheme on a Watch simulator.
 
-1. Clone this repo
-2. Open in Xcode 26+
-3. Run on the watchOS simulator
-
-## Screens
-
-**HR Zones** — Live BPM with personalized zone classification. `PersonalBaseline` builds zones from the runner's own heart-rate distribution with `percentile()` — not a `220 − age` formula. This is the deliberately naive single-signal model TES is built to improve on.
-
-**True Effort** — The multi-signal effort label and the running session Score, side by side with the HR-zone read. When the two disagree — the downhill that inflates heart rate while true effort is Easy — the screen flags it.
-
-**Effort Residual** — Observed heart rate against the `Ridge` baseline's expected heart rate, with the signed gap between them. Near zero means heart rate matches the work; a large positive gap means running hot, pointing to heat, drift, or altitude.
-
-## Quiver APIs used
-
-- `Ridge.fit()` — penalized regression for the expected-heart-rate baseline
-- `ResidualModel(model:)`, `residual(features:observed:)`, `expected()` — the observed-minus-expected diagnostic
-- `StandardScaler.fit()`, `transform()` — standardizing the six workload signals
-- `KNearestNeighbors` inside `Pipeline.fit()` / `predict()` — multi-signal effort classification with its scaler bundled in
-- `percentile()`, `variance()` — personal statistics for the HR zones and the session variance term
-- `asExpression()` — rendering the fitted baseline as readable math
-
-## Learn more
-
-- [Building an Effort Model](https://waynewbishop.github.io/quiver/documentation/quiver/building-an-effort-model) — the worked example this app implements
-- [Quiver](https://github.com/waynewbishop/quiver) — the framework
-- [Quiver Cookbook](https://github.com/waynewbishop/quiver-cookbook) — interactive recipes
-- [Quiver Documentation](https://waynewbishop.github.io/quiver/documentation/quiver/) — API reference and conceptual guides
-- [Swift Algorithms & Data Structures](https://waynewbishop.github.io/swift-algorithms/) — the companion book
+Use **Share CSV** in the Watch run summary to share TES inputs and optional session RPE. The export includes timestamps and altitude, which can suggest a route, and excludes GPS coordinates.

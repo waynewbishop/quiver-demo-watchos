@@ -1,221 +1,403 @@
 // Copyright 2026 Wayne W Bishop. All rights reserved.
-// Licensed under the Apache License, Version 2.0.
+//
+//
+// Licensed under the Apache License, Version 2.0 (the "License"); you may not use this
+// file except in compliance with the License. You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software distributed under
+// the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF
+// ANY KIND, either express or implied. See the License for the specific language governing
+// permissions and limitations under the License.
 
+import Quiver
 import SwiftUI
+import WidgetKit
 
 struct ContentView: View {
-    @State private var vm = RunningModel()
+    let run: RunRecorder
+    @AppStorage("latestRunFeeling") private var latestRunFeeling = Data()
+    @AppStorage("distanceUnits") private var units = Locale.current.measurementSystem == .metric
+    @AppStorage("lastRunWasIndoor") private var lastRunWasIndoor = false
+    @AppStorage("intervalsEnabled") private var intervalsEnabled = false
+    @AppStorage("intervalRepetitions") private var intervalRepetitions = 6
+    @AppStorage("intervalWorkSeconds") private var intervalWorkSeconds = 120
+    @AppStorage("intervalRecoverySeconds") private var intervalRecoverySeconds = 60
+    @AppStorage("primaryPace") private var primaryPace = PaceDisplay.current
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var page = 0
+    @State private var showLastRun = false
+    @State private var confirmEnd = false
+    @State private var confirmDiscard = false
 
-    // Zone colors: cyan for recovery (not pure blue — easier to read on dark),
-    // green, yellow, orange, red. Standard 5-zone convention.
-    private let zoneColors: [Color] = [.cyan, .green, .yellow, .orange, .red]
+    private enum PaceDisplay: String, CaseIterable {
+        case current, average, lap
+
+        var title: String {
+            switch self {
+            case .current: "Current Pace"
+            case .average: "Average Pace"
+            case .lap: "Lap Pace"
+            }
+        }
+    }
+
+    private var displayedPace: Double? {
+        switch primaryPace {
+        case .current: run.pace
+        case .average: averagePace(seconds: run.seconds, meters: run.meters)
+        case .lap: averagePace(seconds: run.seconds - run.splitStart, meters: run.meters - run.splitStartMeters)
+        }
+    }
 
     var body: some View {
-        TabView {
-            zoneScreen
-            effortScreen
-            residualScreen
-        }
-        .tabViewStyle(.verticalPage)
-        .onAppear { vm.start() }
-        .onDisappear { vm.stop() }
-    }
-
-    // MARK: - Screen 1: HR Zones
-    // Clean mid-run glance — BPM and zone only.
-    // No stats clutter. Runners at pace need two things: number and color.
-
-    private var zoneScreen: some View {
-        VStack(spacing: 8) {
-
-            // Zone bar — thicker for glanceability at running speed
-            HStack(spacing: 2) {
-                ForEach(0..<5, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(zoneColors[index])
-                        .opacity(index == vm.zone ? 1.0 : 0.2)
-                        .frame(height: 10)
+        Group {
+            switch run.phase {
+            case .ready: startScreen
+            case .starting: ProgressView("Starting run")
+            case .running, .paused: workout
+            case .saving: ProgressView("Saving run")
+            case .saveFailed: saveFailure
+            case .finished:
+                if let summary = run.summary {
+                    NavigationStack {
+                        summaryScreen(summary)
+                            .toolbar {
+                                ToolbarItem(placement: .confirmationAction) {
+                                    Button("Done") { run.phase = .ready }
+                                }
+                            }
+                    }
                 }
             }
-
-            // Hero BPM number — the one thing a runner glances at
-            // Zone 3 (yellow) uses white text for readability on dark backgrounds
-            Text("\(vm.bpm)")
-                .font(.system(size: 52, weight: .bold))
-                .foregroundColor(bpmColor)
-                .monospacedDigit()
-
-            Text("BPM")
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-
-            // Zone name — colored to match the bar
-            Text(vm.zoneName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(zoneColors[min(vm.zone, 4)])
         }
-        .padding(.horizontal, 8)
-    }
-
-    // MARK: - Screen 2: True Effort
-    // The Quiver differentiator. Hero effort label is the answer.
-    // HR vs Effort comparison is secondary context below.
-    // Warm (orange) = single-signal HR. Cool (cyan) = Quiver's multi-signal intelligence.
-
-    private var effortScreen: some View {
-        VStack(spacing: 10) {
-
-            // The answer — big, bold, unmissable
-            Text(vm.effortLabel)
-                .font(.system(size: 34, weight: .bold))
-                .foregroundColor(.cyan)
-
-            Text("TRUE EFFORT")
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundColor(.secondary)
-
-            // The session score so far — the accumulated cost of the run.
-            // Anchored so one hour at threshold reads about 100; it climbs
-            // with both intensity and time, so there is no ceiling.
-            Text("Score \(vm.score)")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.cyan)
-                .monospacedDigit()
-
-            // Comparison cards — warm = HR, cool = multi-signal
-            HStack(spacing: 8) {
-                card("HR Zone", vm.hrLabel, .orange)
-                card("Sensors", vm.effortLabel, .cyan)
-            }
-
-            // When HR zone and true effort disagree, any of the four
-            // dimensions could be the cause:
-            //   Elevation — inflates HR uphill, deflates effort downhill
-            //   Pace — fast pace with low HR means cardiac lag
-            //   Cadence — low cadence + high HR means grinding uphill
-            //   HR — the lagging indicator everyone else relies on alone
-            // Future: compare the current segment against matched KNN
-            // neighbors to identify which dimension drove the disagreement
-            // and display a specific message (e.g. "Terrain inflating HR",
-            // "HR lagging effort", "Cadence masking effort").
-            HStack(spacing: 4) {
-                Image(systemName: vm.disagrees
-                      ? "exclamationmark.triangle.fill"
-                      : "checkmark.circle.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(vm.disagrees ? .yellow : .green)
-                Text(vm.disagrees ? "HR and effort disagree" : "HR matches effort")
-                    .font(.system(size: 10))
-                    .foregroundColor(vm.disagrees ? .yellow : .green)
+        .onOpenURL { url in
+            guard url.scheme == "tes-demo-run", run.phase == .ready || run.phase == .finished else { return }
+            if url.host == "start" {
+                showLastRun = false
+                run.phase = .ready
+            } else if url.host == "last", run.summary != nil {
+                run.phase = .ready
+                showLastRun = true
             }
         }
-        .padding(.horizontal, 8)
-    }
-
-    // MARK: - Screen 3: Effort Residual
-    // The new engine's headline signal. The Ridge baseline predicts the HR
-    // this workload should produce; the gap to observed HR is cardiac
-    // decoupling — heat, drift, or altitude pushing HR up without more effort.
-    // Near zero (cyan) = HR matches the work. Positive (yellow→red) = running
-    // hot. Negative (green) = fresh, HR below what the work would predict.
-
-    private var residualScreen: some View {
-        VStack(spacing: 8) {
-
-            Text("HR  vs  EXPECTED")
-                .font(.system(size: 9, design: .monospaced))
-                .foregroundColor(.secondary)
-
-            // Observed and model-expected HR, side by side.
-            HStack(spacing: 8) {
-                card("Observed", "\(vm.bpm)", .orange)
-                card("Expected", "\(vm.expectedBpm)", .cyan)
-            }
-
-            // The gap — heart rate read in context, big and signed.
-            HStack(spacing: 4) {
-                Image(systemName: residualSymbol)
-                    .font(.system(size: 16, weight: .bold))
-                Text(residualText)
-                    .font(.system(size: 30, weight: .bold))
-                    .monospacedDigit()
-            }
-            .foregroundColor(residualColor)
-
-            // One-word read on what the gap means.
-            Text(residualCaption)
-                .font(.system(size: 11))
-                .foregroundColor(residualColor)
-
-            // The likely cause when HR is running hot — the misleading effects
-            // the baseline residual is built to surface.
-            if vm.residual >= 6 {
-                Text("heat · drift · altitude")
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundColor(.secondary)
+        .task(id: scenePhase) {
+            if scenePhase == .active {
+                RunEffortTransfer.shared.sendPending()
+                await run.refreshWeeklyDistance()
             }
         }
-        .padding(.horizontal, 8)
-    }
-
-    // MARK: - Helpers
-
-    private func card(_ title: String, _ value: String, _ color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(title)
-                .font(.system(size: 8, design: .monospaced))
-                .foregroundColor(.secondary)
-            Text(value)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(color)
+        .onChange(of: units) { _, metric in
+            UserDefaults(suiteName: RunGlance.suite)?.set(metric, forKey: RunGlance.unitsKey)
+            WidgetCenter.shared.reloadTimelines(ofKind: "LastRun")
+            WidgetCenter.shared.reloadTimelines(ofKind: "WeeklyDistance")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 5)
-        .background(color.opacity(0.12))
-        .cornerRadius(8)
-    }
-
-    // Zone 3 (yellow) is hard to read on dark backgrounds —
-    // use white text for the BPM number, yellow for the zone bar and name
-    private var bpmColor: Color {
-        let zoneIndex = min(vm.zone, 4)
-        if zoneIndex == 2 { return .white }
-        return zoneColors[zoneIndex]
-    }
-
-    // Residual band: near zero is in agreement (cyan), a small positive gap
-    // is mild decoupling (yellow), a large one is running hot (red), and a
-    // negative gap means fresh — HR below what the work predicts (green).
-    private var residualColor: Color {
-        switch vm.residual {
-        case ..<(-3): return .green
-        case -3...5:  return .cyan
-        case 6...12:  return .yellow
-        default:      return .red
+        .alert("End run?", isPresented: $confirmEnd) {
+            Button("End Run", role: .destructive) { run.finish() }
+        }
+        .alert("Discard this run?", isPresented: $confirmDiscard) {
+            Button("Discard", role: .destructive) { run.discardAfterSaveFailure() }
         }
     }
 
-    private var residualSymbol: String {
-        if vm.residual >= 6 { return "arrow.up" }
-        if vm.residual <= -4 { return "arrow.down" }
-        return "equal"
-    }
-
-    // Signed gap, e.g. "+13" or "−5".
-    private var residualText: String {
-        let v = vm.residual
-        return v > 0 ? "+\(v)" : (v < 0 ? "−\(abs(v))" : "0")
-    }
-
-    private var residualCaption: String {
-        switch vm.residual {
-        case ..<(-3): return "running fresh"
-        case -3...5:  return "HR matches work"
-        default:      return "running hot"
+    private var startScreen: some View {
+        NavigationStack {
+            List {
+                startButton(indoor: lastRunWasIndoor)
+                startButton(indoor: !lastRunWasIndoor)
+                if let message = run.message {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let summary = run.summary {
+                    NavigationLink {
+                        summaryScreen(summary)
+                    } label: {
+                        Label("Last Run", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                NavigationLink {
+                    Form {
+                        Toggle("Kilometers", isOn: $units)
+                        NavigationLink("About TES") {
+                            EffortGuideView(baselineStatus: run.baselineStatus)
+                        }
+                        Toggle("Timed Intervals", isOn: $intervalsEnabled)
+                        if intervalsEnabled {
+                            Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
+                            Stepper("Work: \(intervalWorkSeconds) sec", value: $intervalWorkSeconds, in: 15...900, step: 15)
+                            Stepper("Recovery: \(intervalRecoverySeconds) sec", value: $intervalRecoverySeconds, in: 15...900, step: 15)
+                        }
+                        Picker("Primary Metric", selection: $primaryPace) {
+                            ForEach(PaceDisplay.allCases, id: \.self) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                    }
+                    .navigationTitle("Run Settings")
+                } label: {
+                    Label("Run Settings", systemImage: "gearshape")
+                }
+            }
+            .navigationTitle("TES Demo")
+            .navigationDestination(isPresented: $showLastRun) {
+                if let summary = run.summary { summaryScreen(summary) }
+            }
         }
     }
-}
 
-#Preview {
-    ContentView()
+    private func startButton(indoor: Bool) -> some View {
+        Button {
+            let plan = intervalsEnabled ? RunIntervals(
+                repetitions: intervalRepetitions, workSeconds: Double(intervalWorkSeconds),
+                recoverySeconds: Double(intervalRecoverySeconds)
+            ) : nil
+            page = plan == nil ? 0 : 1
+            Task {
+                await run.start(indoor: indoor, intervals: plan)
+                if run.phase == .running { lastRunWasIndoor = indoor }
+            }
+        } label: {
+            Label(indoor ? "Indoor Run" : "Outdoor Run",
+                  systemImage: indoor ? "figure.run.treadmill" : "figure.run")
+        }
+    }
+
+    @ViewBuilder private func intervalHeading(_ interval: RunIntervals.Position) -> some View {
+        switch interval.phase {
+        case .work(let repetition):
+            metric("Work \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
+        case .recovery(let repetition):
+            metric("Recovery \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
+        case .complete:
+            Label("Intervals Complete", systemImage: "checkmark.circle")
+        }
+    }
+
+    private func averagePace(seconds: TimeInterval, meters: Double) -> Double? {
+        guard seconds > 0, meters > 0 else { return nil }
+        return seconds / 60 / (meters / 1000)
+    }
+
+    private var workout: some View {
+        TabView(selection: $page) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(run.phase == .paused ? "Paused" : primaryPace.title)
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(pace(displayedPace))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .minimumScaleFactor(0.55)
+                HStack {
+                    Text(clock(run.seconds))
+                    Spacer()
+                    Text(distance(run.meters))
+                }
+                .font(.headline)
+                HStack {
+                    if let heartRate = run.heartRate {
+                        Label("\(Int(heartRate.rounded())) bpm", systemImage: "heart.fill")
+                    } else {
+                        Label("— bpm", systemImage: "heart")
+                    }
+                    Spacer()
+                    if let effort = run.effort { Text(effort.label).foregroundStyle(.tint) }
+                }
+                .font(.caption)
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .tag(0)
+
+            VStack(alignment: .leading, spacing: 10) {
+                if let interval = run.interval {
+                    intervalHeading(interval)
+                } else {
+                    metric("Lap \(run.splitNumber)", clock(run.seconds - run.splitStart))
+                }
+                let lapDistance = run.meters - run.splitStartMeters
+                let lapPace = averagePace(seconds: run.seconds - run.splitStart, meters: lapDistance)
+                if let lapPace { metric("Lap Pace", pace(lapPace)) }
+                if let lastSplit = run.lastSplit {
+                    metric("Last Lap", run.lastSplitPace.map { pace($0) } ?? clock(lastSplit))
+                }
+                Button("Mark Lap", systemImage: "flag") { run.lap() }
+                    .disabled(run.phase == .paused)
+            }
+            .padding(.horizontal, 8)
+            .tag(1)
+
+            VStack(alignment: .leading, spacing: 10) {
+                metric("Effort", run.effort?.label ?? "—")
+                if let score = run.liveScore {
+                    metric("Live TES", score.formatted(.number.precision(.fractionLength(0))))
+                }
+                if let gap = run.liveResidual {
+                    metric("HR vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
+                }
+                if let grade = run.grade {
+                    metric("Grade", grade.formatted(.number.precision(.fractionLength(1))) + "%")
+                }
+                if let meters = run.elevation.meters {
+                    metric("Elevation Gain", elevation(meters))
+                } else if let cadence = run.cadence {
+                    metric("Cadence", "\(Int(cadence.rounded())) spm")
+                }
+                if run.effort == nil {
+                    Text(run.phase == .paused ? "Run paused" : "Waiting for running data")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .tag(2)
+
+            VStack(spacing: 8) {
+                Button(run.phase == .paused ? "Resume" : "Pause",
+                       systemImage: run.phase == .paused ? "play.fill" : "pause.fill") { run.pauseOrResume() }
+                Button("End Run", systemImage: "stop.fill", role: .destructive) { confirmEnd = true }
+            }
+            .tag(3)
+        }
+        .tabViewStyle(.verticalPage)
+    }
+
+    private var saveFailure: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                Text(run.message ?? "Couldn’t save the run.").font(.footnote)
+                Button("Try Again") { run.retrySave() }.buttonStyle(.borderedProminent)
+                Button("Discard", role: .destructive) { confirmDiscard = true }
+            }
+        }
+    }
+
+    private func summaryScreen(_ summary: RunSummary) -> some View {
+        List {
+            Section {
+                metric("Distance", distance(summary.meters))
+                if let meters = summary.elevationMeters {
+                    metric("Elevation Gain", elevation(meters))
+                }
+                metric("Time", clock(summary.seconds))
+                metric("Average Pace", pace(summary.meters > 0 ? summary.seconds / 60 / (summary.meters / 1000) : nil))
+            }
+            Section("True Effort Score") {
+                if let result = summary.result {
+                    metric("Score", result.adjusted.formatted(.number.precision(.fractionLength(0))))
+                    ForEach(EffortClass.allCases, id: \.self) { band in
+                        let time = result.time(in: band)
+                        if time >= 1 { metric(band.label, clock(time)) }
+                    }
+                    if summary.hardDownhillSeconds >= 60 {
+                        metric("Hard Effort Downhill", clock(summary.hardDownhillSeconds))
+                    }
+                    if let gap = result.meanResidual {
+                        metric("Heart Rate vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
+                    }
+                } else {
+                    Text(summary.seconds < 60
+                         ? "An effort score needs at least one minute of active running data."
+                         : "This run had too little complete sensor data for an effort score.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let covered = summary.scoredSeconds, summary.seconds > 0 {
+                    let fraction = min(1, covered / summary.seconds)
+                    metric("Sensor Coverage", fraction.formatted(.percent.precision(.fractionLength(0))))
+                }
+                if summary.indoor == true, summary.result != nil {
+                    Text("Scored at a fixed 0.5% grade.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if let result = summary.result {
+                Section("Score Details") {
+                    metric("Base Score", result.raw.formatted(.number.precision(.fractionLength(1))))
+                    if result.varianceMultiplier > 1 {
+                        metric("Effort Changes", multiplier(result.varianceMultiplier))
+                    }
+                    if result.durationFactor > 1 {
+                        metric("Time on Feet", multiplier(result.durationFactor))
+                    }
+                    if result.transitionLoad > 0 {
+                        let points = (0.1 * result.transitionLoad).formatted(.number.precision(.fractionLength(1)))
+                        metric("Surges", "+" + points)
+                    }
+                }
+            }
+            Section {
+                Picker("How did it feel?", selection: feeling(for: summary)) {
+                    Text("Skip").tag(Int?.none)
+                    ForEach(1...10, id: \.self) { rating in
+                        Text(rating, format: .number).tag(Optional(rating))
+                    }
+                }
+            }
+            if let replay = run.lastReplay {
+                Section("Field Recording") {
+                    Text("The CSV includes timestamps, heart rate, pace, cadence, vertical oscillation, grade, altitude, and your optional session RPE. Timestamps and altitude can suggest where you ran. GPS coordinates are excluded.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    let export = RunCSV(summary: summary, replay: replay, rating: feeling(for: summary).wrappedValue)
+                    ShareLink(item: export, preview: SharePreview("TES Inputs and Session RPE")) {
+                        Label("Share CSV", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+            if run.phase == .finished, let message = run.message {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Summary")
+    }
+
+    private func metric(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title3.weight(.semibold)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func clock(_ value: TimeInterval) -> String {
+        let total = max(0, Int(value))
+        if total >= 3600 { return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) }
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    private func feeling(for summary: RunSummary) -> Binding<Int?> {
+        Binding {
+            guard let saved = try? PropertyListDecoder().decode(RunFeeling.self, from: latestRunFeeling),
+                  saved.workoutDate == summary.date else { return nil }
+            return saved.rating
+        } set: { rating in
+            guard let rating else {
+                latestRunFeeling = Data()
+                return
+            }
+            let entry = RunFeeling(workoutDate: summary.date, rating: rating)
+            if let data = try? PropertyListEncoder().encode(entry) {
+                latestRunFeeling = data
+            }
+        }
+    }
+
+    private func elevation(_ meters: Double) -> String {
+        let value = meters * (units ? 1 : 3.28084)
+        return value.formatted(.number.precision(.fractionLength(0))) + (units ? " m" : " ft")
+    }
+
+    private func distance(_ meters: Double) -> String {
+        let value = meters / (units ? 1000 : 1609.344)
+        return value.formatted(.number.precision(.fractionLength(2))) + (units ? " km" : " mi")
+    }
+
+    private func pace(_ minutesPerKilometer: Double?) -> String {
+        guard let minutesPerKilometer else { return "—" }
+        return clock((minutesPerKilometer * (units ? 60 : 96.56064)).rounded()) + (units ? " /km" : " /mi")
+    }
+
+    private func multiplier(_ value: Double) -> String {
+        "×" + value.formatted(.number.precision(.fractionLength(2)))
+    }
+
 }

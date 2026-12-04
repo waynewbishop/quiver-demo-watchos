@@ -36,7 +36,11 @@ struct Segment {
     // both carry independent information, so both earn a slot.
     var baselineFeatures: [Double] { [pace, cadence, grade, vertOsc, altitude] }
 
-    // What the CLASSIFIER sees: the kinematic signature that separates terrain
-    // regimes. KNN tolerates the correlation the baseline cannot.
+    // What the CLASSIFIER sees: the kinematic signature — how the body is
+    // moving, heart rate included. Altitude is deliberately left out: it is a
+    // position, not a motion, so it belongs to the baseline (which predicts the
+    // heart-rate cost of being up high) and the accumulator (which prices the
+    // environmental cost), not to the classifier that reads effort from motion.
+    // KNN tolerates the correlation between these signals the baseline cannot.
     var classifierFeatures: [Double] { [hr, pace, cadence, grade, vertOsc] }
 }

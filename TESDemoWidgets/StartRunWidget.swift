@@ -12,12 +12,19 @@
 // permissions and limitations under the License.
 
 import SwiftUI
+import WidgetKit
 
-@main
-struct bishop_demo_watchos_Watch_AppApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
+struct StartRunWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "StartRun", provider: RunGlanceProvider()) { _ in
+            Label("Start Run", systemImage: "figure.run")
+                .labelStyle(.iconOnly)
+                .font(.title3)
+                .widgetURL(URL(string: "tes-demo-run://start"))
+                .containerBackground(.fill.tertiary, for: .widget)
         }
+        .configurationDisplayName("Start Run")
+        .description("Open the TES demo to start a run.")
+        .supportedFamilies([.accessoryCircular])
     }
 }
