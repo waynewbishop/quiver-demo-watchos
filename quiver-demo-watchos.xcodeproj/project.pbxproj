@@ -7,26 +7,49 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C04300000000000000000007 /* TESDemoWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C04300000000000000000002 /* TESDemoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C04400000000000000000005 /* Quiver in Frameworks */ = {isa = PBXBuildFile; productRef = C04400000000000000000004 /* Quiver */; };
+		C04500000000000000000012 /* Quiver in Frameworks */ = {isa = PBXBuildFile; productRef = C04500000000000000000011 /* Quiver */; };
 		DA1DB2142FE04BC200EE8557 /* Quiver in Frameworks */ = {isa = PBXBuildFile; productRef = DA1DB2132FE04BC200EE8557 /* Quiver */; };
 		DA7A8AC92F6B8E35008E6EC1 /* TESDemoWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = DA7A8AC82F6B8E35008E6EC1 /* TESDemoWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		C04300000000000000000007 = {isa = PBXBuildFile; fileRef = C04300000000000000000002; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		C04400000000000000000005 = {isa = PBXBuildFile; productRef = C04400000000000000000004; };
-		C04500000000000000000012 = {isa = PBXBuildFile; productRef = C04500000000000000000011; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		C04300000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DA7A8ABC2F6B8E35008E6EC1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C04300000000000000000001;
+			remoteInfo = TESDemoWidgets;
+		};
+		C04500000000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DA7A8ABC2F6B8E35008E6EC1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DA7A8AC72F6B8E35008E6EC1;
+			remoteInfo = TESDemoWatch;
+		};
 		DA7A8ACA2F6B8E35008E6EC1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = DA7A8ABC2F6B8E35008E6EC1 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = DA7A8AC72F6B8E35008E6EC1;
-			remoteInfo = "TESDemoWatch";
+			remoteInfo = TESDemoWatch;
 		};
-		C04300000000000000000009 = {isa = PBXContainerItemProxy; containerPortal = DA7A8ABC2F6B8E35008E6EC1; proxyType = 1; remoteGlobalIDString = C04300000000000000000001; remoteInfo = TESDemoWidgets; };
-		C04500000000000000000007 = {isa = PBXContainerItemProxy; containerPortal = DA7A8ABC2F6B8E35008E6EC1; proxyType = 1; remoteGlobalIDString = DA7A8AC72F6B8E35008E6EC1; remoteInfo = TESDemoWatch; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		C04300000000000000000006 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C04300000000000000000007 /* TESDemoWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DA7A8AD82F6B8E36008E6EC1 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -38,46 +61,65 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C04300000000000000000006 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C04300000000000000000007,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		DA7A8AC22F6B8E35008E6EC1 /* TESDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TESDemo.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		DA7A8AC82F6B8E35008E6EC1 /* TESDemoWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "TESDemoWatch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		C04300000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; path = TESDemoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		C04500000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TESDemoWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C04300000000000000000002 /* TESDemoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = TESDemoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C04500000000000000000002 /* TESDemoWatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TESDemoWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DA7A8AC22F6B8E35008E6EC1 /* TESDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TESDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DA7A8AC82F6B8E35008E6EC1 /* TESDemoWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TESDemoWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		C04200000000000000000001 = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				TrueEffort/DemoData.swift,
-				TrueEffort/EffortLevel.swift,
-				TrueEffort/PersonalBaseline.swift,
-				TrueEffort/RunningModel.swift,
-				TrueEffort/Segment.swift,
-				TrueEffort/TrueEffortScore.swift,
-			);
-			target = DA7A8AC72F6B8E35008E6EC1;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C04300000000000000000003 /* TESDemoWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TESDemoWidgets;
+			sourceTree = "<group>";
+		};
+		C04300000000000000000004 /* TESDemoShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TESDemoShared;
+			sourceTree = "<group>";
+		};
+		C04400000000000000000001 /* TESDemoPhone */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TESDemoPhone;
+			sourceTree = "<group>";
+		};
+		C04400000000000000000003 /* TESDemoSync */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TESDemoSync;
+			sourceTree = "<group>";
+		};
+		C04500000000000000000003 /* Tests/TESDemoTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests/TESDemoTests;
+			sourceTree = "<group>";
+		};
 		DA7A8ACC2F6B8E35008E6EC1 /* quiver-demo-watchos Watch App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (C04200000000000000000001,);
 			path = "quiver-demo-watchos Watch App";
 			sourceTree = "<group>";
 		};
-		C04300000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = TESDemoWidgets; sourceTree = "<group>"; };
-		C04300000000000000000004 = {isa = PBXFileSystemSynchronizedRootGroup; path = TESDemoShared; sourceTree = "<group>"; };
-		C04400000000000000000001 = {isa = PBXFileSystemSynchronizedRootGroup; path = TESDemoPhone; sourceTree = "<group>"; };
-		C04400000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = TESDemoSync; sourceTree = "<group>"; };
-		C04500000000000000000003 = {isa = PBXFileSystemSynchronizedRootGroup; path = Tests/TESDemoTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		C04400000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C04400000000000000000005 /* Quiver in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C04500000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C04500000000000000000012 /* Quiver in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DA7A8AC52F6B8E35008E6EC1 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -86,8 +128,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C04400000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (C04400000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
-		C04500000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (C04500000000000000000012,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -96,10 +136,11 @@
 			children = (
 				DA7A8ACC2F6B8E35008E6EC1 /* quiver-demo-watchos Watch App */,
 				DA7A8AC32F6B8E35008E6EC1 /* Products */,
-				C04500000000000000000003,
-				C04400000000000000000001,
-				C04400000000000000000003,
-				C04300000000000000000003, C04300000000000000000004,
+				C04500000000000000000003 /* Tests/TESDemoTests */,
+				C04400000000000000000001 /* TESDemoPhone */,
+				C04400000000000000000003 /* TESDemoSync */,
+				C04300000000000000000003 /* TESDemoWidgets */,
+				C04300000000000000000004 /* TESDemoShared */,
 			);
 			sourceTree = "<group>";
 		};
@@ -108,8 +149,8 @@
 			children = (
 				DA7A8AC22F6B8E35008E6EC1 /* TESDemo.app */,
 				DA7A8AC82F6B8E35008E6EC1 /* TESDemoWatch.app */,
-				C04500000000000000000002,
-				C04300000000000000000002,
+				C04500000000000000000002 /* TESDemoWatchTests.xctest */,
+				C04300000000000000000002 /* TESDemoWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -117,12 +158,54 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		C04300000000000000000001 /* TESDemoWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C04300000000000000000010 /* Build configuration list for PBXNativeTarget "TESDemoWidgets" */;
+			buildPhases = (
+				C04300000000000000000005 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C04300000000000000000003 /* TESDemoWidgets */,
+				C04300000000000000000004 /* TESDemoShared */,
+			);
+			name = TESDemoWidgets;
+			productName = TESDemoWidgets;
+			productReference = C04300000000000000000002 /* TESDemoWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C04500000000000000000001 /* TESDemoWatchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C04500000000000000000008 /* Build configuration list for PBXNativeTarget "TESDemoWatchTests" */;
+			buildPhases = (
+				C04500000000000000000004 /* Sources */,
+				C04500000000000000000005 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C04500000000000000000006 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C04500000000000000000003 /* Tests/TESDemoTests */,
+			);
+			name = TESDemoWatchTests;
+			packageProductDependencies = (
+				C04500000000000000000011 /* Quiver */,
+			);
+			productName = TESDemoWatchTests;
+			productReference = C04500000000000000000002 /* TESDemoWatchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		DA7A8AC12F6B8E35008E6EC1 /* TESDemo */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = DA7A8AD92F6B8E36008E6EC1 /* Build configuration list for PBXNativeTarget "TESDemo" */;
 			buildPhases = (
-				C04400000000000000000002,
-				C04400000000000000000006,
+				C04400000000000000000002 /* Sources */,
+				C04400000000000000000006 /* Frameworks */,
 				DA7A8AC02F6B8E35008E6EC1 /* Resources */,
 				DA7A8AD82F6B8E36008E6EC1 /* Embed Watch Content */,
 			);
@@ -131,10 +214,16 @@
 			dependencies = (
 				DA7A8ACB2F6B8E35008E6EC1 /* PBXTargetDependency */,
 			);
-			fileSystemSynchronizedGroups = (C04400000000000000000001, C04400000000000000000003, C04300000000000000000004,);
-			name = "TESDemo";
-			packageProductDependencies = (C04400000000000000000004,);
-			productName = "TESDemo";
+			fileSystemSynchronizedGroups = (
+				C04300000000000000000004 /* TESDemoShared */,
+				C04400000000000000000001 /* TESDemoPhone */,
+				C04400000000000000000003 /* TESDemoSync */,
+			);
+			name = TESDemo;
+			packageProductDependencies = (
+				C04400000000000000000004 /* Quiver */,
+			);
+			productName = TESDemo;
 			productReference = DA7A8AC22F6B8E35008E6EC1 /* TESDemo.app */;
 			productType = "com.apple.product-type.application";
 		};
@@ -145,48 +234,25 @@
 				DA7A8AC42F6B8E35008E6EC1 /* Sources */,
 				DA7A8AC52F6B8E35008E6EC1 /* Frameworks */,
 				DA7A8AC62F6B8E35008E6EC1 /* Resources */,
-				C04300000000000000000006,
+				C04300000000000000000006 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
-			dependencies = (C04300000000000000000008,);
+			dependencies = (
+				C04300000000000000000008 /* PBXTargetDependency */,
+			);
 			fileSystemSynchronizedGroups = (
-				C04300000000000000000004,
-				C04400000000000000000003,
+				C04300000000000000000004 /* TESDemoShared */,
+				C04400000000000000000003 /* TESDemoSync */,
 				DA7A8ACC2F6B8E35008E6EC1 /* quiver-demo-watchos Watch App */,
 			);
-			name = "TESDemoWatch";
+			name = TESDemoWatch;
 			packageProductDependencies = (
 				DA1DB2132FE04BC200EE8557 /* Quiver */,
 			);
-			productName = "TESDemoWatch";
+			productName = TESDemoWatch;
 			productReference = DA7A8AC82F6B8E35008E6EC1 /* TESDemoWatch.app */;
 			productType = "com.apple.product-type.application";
-		};
-		C04300000000000000000001 = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = C04300000000000000000010;
-			buildPhases = (C04300000000000000000005,);
-			buildRules = ();
-			dependencies = ();
-			fileSystemSynchronizedGroups = (C04300000000000000000003, C04300000000000000000004,);
-			name = TESDemoWidgets;
-			productName = TESDemoWidgets;
-			productReference = C04300000000000000000002;
-			productType = "com.apple.product-type.app-extension";
-		};
-		C04500000000000000000001 = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = C04500000000000000000008;
-			buildPhases = (C04500000000000000000004, C04500000000000000000005,);
-			buildRules = ();
-			dependencies = (C04500000000000000000006,);
-			fileSystemSynchronizedGroups = (C04500000000000000000003,);
-			name = TESDemoWatchTests;
-			packageProductDependencies = (C04500000000000000000011,);
-			productName = TESDemoWatchTests;
-			productReference = C04500000000000000000002;
-			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -198,7 +264,9 @@
 				LastSwiftUpdateCheck = 2630;
 				LastUpgradeCheck = 2630;
 				TargetAttributes = {
-					C04500000000000000000001 = {TestTargetID = DA7A8AC72F6B8E35008E6EC1; };
+					C04500000000000000000001 = {
+						TestTargetID = DA7A8AC72F6B8E35008E6EC1;
+					};
 					DA7A8AC12F6B8E35008E6EC1 = {
 						CreatedOnToolsVersion = 26.3;
 					};
@@ -226,8 +294,8 @@
 			targets = (
 				DA7A8AC12F6B8E35008E6EC1 /* TESDemo */,
 				DA7A8AC72F6B8E35008E6EC1 /* TESDemoWatch */,
-				C04500000000000000000001,
-				C04300000000000000000001,
+				C04500000000000000000001 /* TESDemoWatchTests */,
+				C04300000000000000000001 /* TESDemoWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -250,6 +318,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		C04300000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C04400000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C04500000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		DA7A8AC42F6B8E35008E6EC1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -257,22 +346,113 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C04300000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		C04400000000000000000002 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		C04500000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		C04300000000000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C04300000000000000000001 /* TESDemoWidgets */;
+			targetProxy = C04300000000000000000009 /* PBXContainerItemProxy */;
+		};
+		C04500000000000000000006 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DA7A8AC72F6B8E35008E6EC1 /* TESDemoWatch */;
+			targetProxy = C04500000000000000000007 /* PBXContainerItemProxy */;
+		};
 		DA7A8ACB2F6B8E35008E6EC1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = DA7A8AC72F6B8E35008E6EC1 /* TESDemoWatch */;
 			targetProxy = DA7A8ACA2F6B8E35008E6EC1 /* PBXContainerItemProxy */;
 		};
-		C04300000000000000000008 = {isa = PBXTargetDependency; target = C04300000000000000000001; targetProxy = C04300000000000000000009; };
-		C04500000000000000000006 = {isa = PBXTargetDependency; target = DA7A8AC72F6B8E35008E6EC1; targetProxy = C04500000000000000000007; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		C04300000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TESDemoWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "TESDemoWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos.watchkitapp.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Debug;
+		};
+		C04300000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TESDemoWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "TESDemoWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos.watchkitapp.widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Release;
+		};
+		C04500000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.tes-demo.watch-tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TESDemoWatch.app/TESDemoWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Debug;
+		};
+		C04500000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.tes-demo.watch-tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TESDemoWatch.app/TESDemoWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.2;
+			};
+			name = Release;
+		};
 		DA7A8AD32F6B8E36008E6EC1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -392,20 +572,20 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TESDemo.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TESDemo-Watch-Info.plist;
+				INFOPLIST_FILE = "TESDemo-Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.arbutusinc.bishop-quiver-test-watchos";
-				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running measurements to show your pace, heart rate and effort.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TES Demo saves your runs and outdoor routes to Health.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "TES Demo uses your location for outdoor routes and hill grade.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "TES Demo uses step cadence to estimate running effort.";
-				CODE_SIGN_ENTITLEMENTS = TESDemo.entitlements;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.arbutusinc.bishop-quiver-test-watchos";
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -431,20 +611,20 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = TESDemo.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = TESDemo-Watch-Info.plist;
+				INFOPLIST_FILE = "TESDemo-Watch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.arbutusinc.bishop-quiver-test-watchos";
-				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running measurements to show your pace, heart rate and effort.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TES Demo saves your runs and outdoor routes to Health.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "TES Demo uses your location for outdoor routes and hill grade.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "TES Demo uses step cadence to estimate running effort.";
-				CODE_SIGN_ENTITLEMENTS = TESDemo.entitlements;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "com.arbutusinc.bishop-quiver-test-watchos";
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -469,127 +649,67 @@
 		DA7A8ADA2F6B8E36008E6EC1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TESDemoPhone.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running workouts and measurements to show your history and trends.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				CODE_SIGN_ENTITLEMENTS = TESDemoPhone.entitlements;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running workouts and measurements to show your history and trends.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
-				TARGETED_DEVICE_FAMILY = 1;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
 		DA7A8ADB2F6B8E36008E6EC1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = TESDemoPhone.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running workouts and measurements to show your history and trends.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				CODE_SIGN_ENTITLEMENTS = TESDemoPhone.entitlements;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "TES Demo reads running workouts and measurements to show your history and trends.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
-				TARGETED_DEVICE_FAMILY = 1;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
 				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		C04300000000000000000011 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = TESDemoWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "TESDemoWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos.watchkitapp.widgets";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.2;
-			};
-			name = Debug;
-		};
-		C04300000000000000000012 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = TESDemoWidgets.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "TESDemoWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "TES Demo";
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.bishop-quiver-test-watchos.watchkitapp.widgets";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.2;
-			};
-			name = Release;
-		};
-		C04500000000000000000009 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.tes-demo.watch-tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TESDemoWatch.app/TESDemoWatch";
-				WATCHOS_DEPLOYMENT_TARGET = 26.2;
-			};
-			name = Debug;
-		};
-		C04500000000000000000010 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.arbutusinc.tes-demo.watch-tests";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TESDemoWatch.app/TESDemoWatch";
-				WATCHOS_DEPLOYMENT_TARGET = 26.2;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		C04300000000000000000010 /* Build configuration list for PBXNativeTarget "TESDemoWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C04300000000000000000011 /* Debug */,
+				C04300000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C04500000000000000000008 /* Build configuration list for PBXNativeTarget "TESDemoWatchTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C04500000000000000000009 /* Debug */,
+				C04500000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		DA7A8ABF2F6B8E35008E6EC1 /* Build configuration list for PBXProject "quiver-demo-watchos" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -617,8 +737,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		C04300000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (C04300000000000000000011, C04300000000000000000012,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		C04500000000000000000008 = {isa = XCConfigurationList; buildConfigurations = (C04500000000000000000009, C04500000000000000000010,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -627,19 +745,27 @@
 			repositoryURL = "https://github.com/waynewbishop/quiver";
 			requirement = {
 				kind = exactVersion;
-				version = 1.6.0;
+				version = 1.8.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C04400000000000000000004 /* Quiver */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DA1DB2122FE04BC200EE8557 /* XCRemoteSwiftPackageReference "quiver" */;
+			productName = Quiver;
+		};
+		C04500000000000000000011 /* Quiver */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DA1DB2122FE04BC200EE8557 /* XCRemoteSwiftPackageReference "quiver" */;
+			productName = Quiver;
+		};
 		DA1DB2132FE04BC200EE8557 /* Quiver */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = DA1DB2122FE04BC200EE8557 /* XCRemoteSwiftPackageReference "quiver" */;
 			productName = Quiver;
 		};
-		C04400000000000000000004 = {isa = XCSwiftPackageProductDependency; package = DA1DB2122FE04BC200EE8557; productName = Quiver; };
-		C04500000000000000000011 = {isa = XCSwiftPackageProductDependency; package = DA1DB2122FE04BC200EE8557; productName = Quiver; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = DA7A8ABC2F6B8E35008E6EC1 /* Project object */;

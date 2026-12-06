@@ -16,38 +16,19 @@ import Quiver
 
 /// Captures the exact inputs to a scored workout and the model that began it.
 struct RunReplay: Codable, Equatable, Sendable {
-    struct Frame: Codable, Equatable, Sendable {
-        let date: Date
-        let heartRate: Double
-        let pace: Double
-        let cadence: Double
-        let grade: Double
-        let verticalOscillation: Double
-        let altitude: Double
-        let heartRateTrust: Double
-        let beginsSegment: Bool
-
-        /// Bridges pauses and missing readings on the wall clock only.
-        func record(in scorer: inout TrueEffortScore) {
-            if beginsSegment, scorer.sampleCount > 0 {
-                scorer.pause()
-                scorer.resume()
-            }
-            scorer.record(heartRate: heartRate, pace: pace, cadence: cadence, grade: grade,
-                          verticalOscillation: verticalOscillation, altitude: altitude, at: date,
-                          hrTrust: heartRateTrust)
-        }
-    }
+    /// Frames keep their original encoding, so older snapshots and checkpoints still decode.
+    typealias Frame = EffortFrame
 
     let version: String
     let startingModel: TrueEffortScore
     let indoor: Bool
     private(set) var frames: [Frame] = []
 
-    /// Records a frame using the same path available during a replay.
-    mutating func append(_ frame: Frame, to scorer: inout TrueEffortScore) {
-        frame.record(in: &scorer)
+    /// Records a frame through the shared scoring path and returns its chart sample, if TES scored it.
+    @discardableResult
+    mutating func append(_ frame: Frame, to scorer: inout TrueEffortScore) -> RunEffortRecord.Sample? {
         frames.append(frame)
+        return frame.sample(in: &scorer)
     }
 
     /// Recreates the result with the original model and the original sample times.

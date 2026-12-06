@@ -24,14 +24,35 @@ final class RunLibrary {
 
     private(set) var state = State.idle
     private(set) var workouts: [HKWorkout] = []
-    private(set) var estimatedScores: [UUID: Double]
-    private static let estimatesKey = "estimatedScoresTES1.6.0"
+    /// An imported-run score and the Quiver release that produced it.
+    struct Estimate: Codable, Equatable {
+        let score: Double
+        let version: String
+    }
+
+    private(set) var estimates: [UUID: Estimate]
+    var estimatedScores: [UUID: Double] { estimates.mapValues(\.score) }
+    private static let estimatesKey = "estimatedScoresTES"
+    private static let legacyEstimates = (key: "estimatedScoresTES1.6.0", version: "1.6.0")
 
     @ObservationIgnored private let store = HKHealthStore()
 
     init() {
-        let data = UserDefaults.standard.data(forKey: Self.estimatesKey)
-        estimatedScores = data.flatMap { try? PropertyListDecoder().decode([UUID: Double].self, from: $0) } ?? [:]
+        let defaults = UserDefaults.standard
+        let data = defaults.data(forKey: Self.estimatesKey)
+        var estimates = data.flatMap { try? PropertyListDecoder().decode([UUID: Estimate].self, from: $0) } ?? [:]
+        // Earlier builds stored bare scores under a versioned key. Keep them, labeled with that version.
+        if let legacy = defaults.data(forKey: Self.legacyEstimates.key),
+           let scores = try? PropertyListDecoder().decode([UUID: Double].self, from: legacy) {
+            for (identifier, score) in scores where estimates[identifier] == nil {
+                estimates[identifier] = Estimate(score: score, version: Self.legacyEstimates.version)
+            }
+            if let migrated = try? PropertyListEncoder().encode(estimates) {
+                defaults.set(migrated, forKey: Self.estimatesKey)
+                defaults.removeObject(forKey: Self.legacyEstimates.key)
+            }
+        }
+        self.estimates = estimates
     }
 
     /// Requests read access as needed and refreshes the list of running workouts.
@@ -63,9 +84,9 @@ final class RunLibrary {
     }
 
     /// Keeps the estimate from a reviewed workout available for trends.
-    func updateEstimate(for workout: HKWorkout, score: Double?) {
-        estimatedScores[workout.uuid] = score
-        if let data = try? PropertyListEncoder().encode(estimatedScores) {
+    func updateEstimate(for workout: HKWorkout, record: RunEffortRecord?) {
+        estimates[workout.uuid] = record.map { Estimate(score: $0.score, version: $0.version) }
+        if let data = try? PropertyListEncoder().encode(estimates) {
             UserDefaults.standard.set(data, forKey: Self.estimatesKey)
         }
     }

@@ -26,12 +26,13 @@ final class RunRecorder: NSObject {
     var phase = Phase.ready
     var seconds: TimeInterval = 0
     private(set) var interval: RunIntervals.Position?
-    @ObservationIgnored private var intervalPlan: RunIntervals?
+    @ObservationIgnored private(set) var intervalPlan: RunIntervals?
     var meters = 0.0
     var pace: Double?
     var heartRate: Double?
     var cadence: Double?
     var grade: Double?
+    private(set) var verticalOscillation: Double?
     private(set) var elevation = ElevationGain()
     var effort: EffortClass?
     private(set) var liveScore: Double?
@@ -46,9 +47,29 @@ final class RunRecorder: NSObject {
     private(set) var summary: RunSummary?
     var message: String?
 
+    /// The Rehab options this run started with; Rehab Mode off for runs started without it.
+    private(set) var rehabSettings = RehabSettings.off
+    /// What the Rehab page shows: cadence against its target, pace creep and load against the cap.
+    private(set) var rehabStatus = RehabMonitor.Status()
+    /// The load cap alert to show, if any. The view clears it when the runner dismisses it.
+    var capAlert: RehabMonitor.CapLevel?
+    /// True while the moving signals are live but the heart-rate reading isn't, so TES waits for it.
+    private(set) var heartRateMissing = false
+    @ObservationIgnored private var rehabMonitor = RehabMonitor(settings: .off)
+
     var baselineStatus: String {
         scorer.baseline == nil ? "Learning your usual heart rate" : "Personal baseline available"
     }
+
+    /// The learned expected-heart-rate equation, once a baseline exists.
+    var baselineEquation: String? {
+        scorer.baseline?.equation()
+    }
+
+    /// Runs the heart-rate baseline is currently learning from.
+    var baselineRuns: Int { scorer.sessionCount }
+
+    var isIndoor: Bool { indoor }
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let motion = CMPedometer()
@@ -73,7 +94,7 @@ final class RunRecorder: NSObject {
     @ObservationIgnored private var identifierAdded = false
     @ObservationIgnored private var effortSamples: [RunEffortRecord.Sample] = []
     @ObservationIgnored private var timeline: [RunSummary.EffortSample] = []
-    @ObservationIgnored private var lastFrame: Date?
+    @ObservationIgnored private var frameClock = EffortFrame.Clock()
 
     private static let bpm = HKUnit.count().unitDivided(by: .minute())
     private static let speed = HKUnit.meter().unitDivided(by: .second())
@@ -83,7 +104,10 @@ final class RunRecorder: NSObject {
     private static let checkpoint = storage.appending(path: "active-run.plist")
     @ObservationIgnored private var lastCheckpoint: Date?
 
-    private struct Checkpoint: Codable {
+    /// Checkpoints written before the version was stored came from the 1.6.0 build.
+    static let legacyCheckpointVersion = "1.6.0"
+
+    struct Checkpoint: Codable {
         let start: Date
         let identifier: UUID
         let intervals: RunIntervals?
@@ -93,9 +117,14 @@ final class RunRecorder: NSObject {
         let routeArchive: Data?
         let elevation: ElevationGain?
         let lap: LapCheckpoint?
+        /// The model and Quiver version the run began with, so recovery replays it unchanged.
+        let startingModel: TrueEffortScore?
+        let version: String?
+        /// The Rehab options the run began with. nil in checkpoints written before Rehab Mode.
+        var rehab: RehabSettings? = nil
     }
 
-    private struct LapCheckpoint: Codable {
+    struct LapCheckpoint: Codable {
         let start: TimeInterval
         let number: Int
         let lastTime: TimeInterval?
@@ -103,7 +132,8 @@ final class RunRecorder: NSObject {
         let lastPace: Double?
     }
 
-    private struct Snapshot: Codable {
+    /// The watch baseline, last summary, and last replay saved after each run.
+    struct Snapshot: Codable {
         let scorer: TrueEffortScore
         let summary: RunSummary
         let replay: RunReplay?
@@ -129,25 +159,50 @@ final class RunRecorder: NSObject {
 
     // MARK: - Workout controls
 
-    func start(indoor: Bool, intervals: RunIntervals? = nil) async {
+    private static func readTypes() -> Set<HKObjectType> {
+        let identifiers: [HKQuantityTypeIdentifier] = [
+            .heartRate, .runningSpeed, .distanceWalkingRunning, .runningVerticalOscillation
+        ]
+        var read: Set<HKObjectType> = [HKObjectType.workoutType()]
+        for identifier in identifiers {
+            if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
+                read.insert(type)
+            }
+        }
+        return read
+    }
+
+    private static func shareTypes(indoor: Bool) -> Set<HKSampleType> {
+        var share: Set<HKSampleType> = [HKObjectType.workoutType()]
+        if !indoor { share.insert(HKSeriesType.workoutRoute()) }
+        return share
+    }
+
+    /// Asks for Health, Location and Motion access before the first run, so the system prompts appear
+    /// during setup rather than at the first Start. Returns whether workouts can be saved.
+    @discardableResult
+    func requestAccess() async -> Bool {
+        do {
+            try await store.requestAuthorization(toShare: Self.shareTypes(indoor: false), read: Self.readTypes())
+        } catch {
+            return false
+        }
+        location.requestWhenInUseAuthorization()
+        if CMPedometer.isCadenceAvailable() {
+            let now = Date()
+            motion.queryPedometerData(from: now.addingTimeInterval(-60), to: now) { @Sendable _, _ in }
+        }
+        return store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+    }
+
+    func start(indoor: Bool, intervals: RunIntervals? = nil, rehab: RehabSettings = .off) async {
         guard phase == .ready || phase == .finished else { return }
         phase = .starting
         message = nil
         do {
             let workoutType = HKObjectType.workoutType()
             let routeType = HKSeriesType.workoutRoute()
-            let identifiers: [HKQuantityTypeIdentifier] = [
-                .heartRate, .runningSpeed, .distanceWalkingRunning, .runningVerticalOscillation
-            ]
-            var read: Set<HKObjectType> = [workoutType]
-            for identifier in identifiers {
-                if let type = HKQuantityType.quantityType(forIdentifier: identifier) {
-                    read.insert(type)
-                }
-            }
-            var share: Set<HKSampleType> = [workoutType]
-            if !indoor { share.insert(routeType) }
-            try await store.requestAuthorization(toShare: share, read: read)
+            try await store.requestAuthorization(toShare: Self.shareTypes(indoor: indoor), read: Self.readTypes())
             guard store.authorizationStatus(for: workoutType) == .sharingAuthorized else {
                 message = "Allow TES Demo to save workouts in Health settings."
                 phase = .ready
@@ -178,6 +233,10 @@ final class RunRecorder: NSObject {
             motionPaused = false
             intervalPlan = intervals
             interval = intervals?.position(at: 0)
+            rehabSettings = rehab
+            rehabMonitor = RehabMonitor(settings: rehab)
+            rehabStatus = RehabMonitor.Status()
+            capAlert = nil
             meters = 0
             elevation = ElevationGain()
             splitStart = 0
@@ -191,7 +250,7 @@ final class RunRecorder: NSObject {
                 ? HKWorkoutRouteBuilder(healthStore: store, device: .local()) : nil
             scorer.discardRun()
             scorer.location = indoor ? .indoor : .outdoor
-            replay = RunReplay(version: "1.6.0", startingModel: scorer, indoor: indoor)
+            replay = RunReplay(version: TESScoring.version, startingModel: scorer, indoor: indoor)
             timeline.removeAll()
             effortSamples.removeAll()
             workoutIdentifier = UUID()
@@ -234,8 +293,11 @@ final class RunRecorder: NSObject {
             indoor = recovered.workoutConfiguration.locationType == .indoor
             route = !indoor && store.authorizationStatus(for: HKSeriesType.workoutRoute()) == .sharingAuthorized
                 ? HKWorkoutRouteBuilder(healthStore: store, device: .local()) : nil
-            scorer.location = indoor ? .indoor : .outdoor
-            replay = RunReplay(version: "1.6.0", startingModel: scorer, indoor: indoor)
+            scorer.discardRun()
+            var startingModel = scorer
+            var version = TESScoring.version
+            var frames: [RunReplay.Frame] = []
+            rehabSettings = .off
             if let data = Self.savedData(at: Self.checkpoint),
                let saved = try? PropertyListDecoder().decode(Checkpoint.self, from: data),
                abs(saved.start.timeIntervalSince(start)) < 2 {
@@ -258,8 +320,18 @@ final class RunRecorder: NSObject {
                     splitStartMeters = lap.startMeters
                     lastSplitPace = lap.lastPace
                 }
-                for frame in saved.frames { replay?.append(frame, to: &scorer) }
+                if let savedModel = saved.startingModel { startingModel = savedModel }
+                version = saved.version ?? Self.legacyCheckpointVersion
+                frames = saved.frames
+                rehabSettings = saved.rehab ?? .off
             }
+            rehabMonitor = RehabMonitor(settings: rehabSettings)
+            rehabStatus = RehabMonitor.Status()
+            capAlert = nil
+            startingModel.location = indoor ? .indoor : .outdoor
+            scorer = startingModel
+            replay = RunReplay(version: version, startingModel: startingModel, indoor: indoor)
+            for frame in frames { replay?.append(frame, to: &scorer) }
             seconds = builder.elapsedTime
             interval = intervalPlan?.position(at: seconds)
             phase = recovered.state == .paused ? .paused : .running
@@ -304,7 +376,9 @@ final class RunRecorder: NSObject {
                                 startMeters: splitStartMeters, lastPace: lastSplitPace)
         let saved = Checkpoint(start: start, identifier: workoutIdentifier, intervals: intervalPlan,
                                frames: replay.frames, efforts: effortSamples, timeline: timeline,
-                               routeArchive: routeArchive, elevation: elevation, lap: lap)
+                               routeArchive: routeArchive, elevation: elevation, lap: lap,
+                               startingModel: replay.startingModel, version: replay.version,
+                               rehab: rehabSettings)
         do {
             try FileManager.default.createDirectory(at: Self.storage, withIntermediateDirectories: true)
             let encoder = PropertyListEncoder()
@@ -364,11 +438,14 @@ final class RunRecorder: NSObject {
         heartRate = nil
         cadence = nil
         grade = nil
+        verticalOscillation = nil
+        heartRateMissing = false
         effort = nil
         liveResidual = nil
-        lastFrame = nil
+        frameClock.breakSegment()
         shownEffortSince = nil
         candidate = nil
+        rehabMonitor.breakContinuity()
     }
 
     private func refresh(at now: Date) {
@@ -400,41 +477,50 @@ final class RunRecorder: NSObject {
         cadence = fresh(stepRate, at: now, maxAge: 8)
         let terrain = indoor ? (grade: TrueEffortScore.indoorGrade, altitude: 0.0) : terrain(at: now)
         grade = terrain?.grade
+        verticalOscillation = fresh(channels[.runningVerticalOscillation], at: now, maxAge: 8)
+        updateRehab(at: now)
 
-        guard let heartRate, let pace, let cadence, let terrain,
-              let oscillation = fresh(channels[.runningVerticalOscillation], at: now, maxAge: 8)
+        guard let pace, let cadence, let terrain, let oscillation = verticalOscillation
         else {
             effort = nil
             liveResidual = nil
+            heartRateMissing = false
             candidate = nil
             shownEffortSince = nil
-            lastFrame = nil
+            frameClock.breakSegment()
             return
         }
+        // Quiver 1.8.0 fits its baseline on every recorded sample, so a stand-in heart rate would train
+        // it on a value never measured. TES waits for a fresh reading; HealthKit keeps recording the run.
+        guard let heartRate else {
+            effort = nil
+            liveResidual = nil
+            heartRateMissing = true
+            candidate = nil
+            shownEffortSince = nil
+            frameClock.breakSegment()
+            return
+        }
+        heartRateMissing = false
 
-        // Re-seed the TES clock after scheduling gaps rather than charging stale data.
-        let interval = lastFrame.map { now.timeIntervalSince($0) }
-        let scoredDuration = interval.flatMap { $0 > 0 && $0 <= 5 ? $0 : nil } ?? 0
-        let frame = RunReplay.Frame(date: now, heartRate: heartRate, pace: pace, cadence: cadence,
-                                    grade: terrain.grade, verticalOscillation: oscillation,
+        // Scheduling gaps start a new segment, so TES never charges stale data.
+        let frame = RunReplay.Frame(date: now, heartRate: heartRate, pace: pace,
+                                    cadence: cadence, grade: terrain.grade, verticalOscillation: oscillation,
                                     altitude: terrain.altitude, heartRateTrust: 1,
-                                    beginsSegment: scoredDuration == 0)
-        replay?.append(frame, to: &scorer)
-        lastFrame = now
+                                    beginsSegment: frameClock.beginsSegment(at: now))
+        let scored = replay?.append(frame, to: &scorer)
         liveResidual = scorer.currentResidual
         if scoreUpdatedAt.map({ now.timeIntervalSince($0) >= 10 }) ?? true {
             liveScore = scorer.currentScore
             scoreUpdatedAt = now
         }
         let reading = scorer.currentEffort
-        if let reading, scoredDuration > 0 {
-            let expectedHeartRate = scorer.currentResidual.map { heartRate - $0 }
-            effortSamples.append(RunEffortRecord.Sample(
-                date: now, duration: scoredDuration, effort: reading.label, grade: terrain.grade,
-                heartRate: heartRate, expectedHeartRate: expectedHeartRate
-            ))
-            timeline.append(RunSummary.EffortSample(activeSeconds: seconds, duration: scoredDuration,
-                                                    grade: terrain.grade, effort: reading))
+        // Chart durations come from TES's own timer, so coverage matches what it scored.
+        if let scored, let reading {
+            effortSamples.append(scored)
+            timeline.append(RunSummary.EffortSample(activeSeconds: seconds, duration: scored.duration,
+                                                    grade: scored.grade, effort: reading,
+                                                    walking: RehabMonitor.isWalking(cadence: cadence, pace: pace)))
         }
         if reading != candidate {
             candidate = reading
@@ -442,6 +528,24 @@ final class RunRecorder: NSObject {
         }
         if let shownEffortSince, now.timeIntervalSince(shownEffortSince) >= 4 {
             effort = candidate
+        }
+    }
+
+    /// Feeds the Rehab monitor and acts on what it reports: a tap, or the load cap alert.
+    private func updateRehab(at now: Date) {
+        guard rehabSettings.enabled else { return }
+        let events = rehabMonitor.update(at: now, cadence: cadence, pace: pace, score: liveScore)
+        if rehabStatus != rehabMonitor.status { rehabStatus = rehabMonitor.status }
+        for event in events {
+            switch event {
+            case .cadenceOutsideTarget:
+                WKHapticType.click.playOnWatch()
+            case .paceCreeping:
+                WKHapticType.directionUp.playOnWatch()
+            case .cap(let level):
+                capAlert = level
+                WKHapticType.notification.playOnWatch()
+            }
         }
     }
 
@@ -534,35 +638,43 @@ final class RunRecorder: NSObject {
             }
         }
         let duration = workout.duration
-        let result: TESResult?
+        // HealthKit keeps every run; finalize() applies Quiver's 60-second floor to the score.
         let scoredSeconds = scorer.timerTime
-        if scoredSeconds >= 60 {
-            result = scorer.finalize()
-        } else {
-            scorer.discardRun()
-            result = nil
-        }
+        let result = scorer.finalize()
+        let rehab = rehabSummary(for: result)
         let summary = RunSummary(date: workout.startDate, seconds: duration,
                                  meters: workout.totalDistance?.doubleValue(for: .meter()) ?? meters,
                                  result: result, scoredSeconds: scoredSeconds, indoor: indoor,
-                                 timeline: result == nil ? nil : timeline, elevationMeters: elevation.meters)
+                                 timeline: result == nil ? nil : timeline, elevationMeters: elevation.meters,
+                                 rehab: rehab)
         self.summary = summary
         lastReplay = replay
         if let result,
            workout.metadata?[RunEffortRecord.workoutIdentifierKey] as? String == workoutIdentifier.uuidString {
             do {
                 try RunEffortTransfer.shared.enqueue(RunEffortRecord(
-                    identifier: workoutIdentifier, version: "1.6.0", score: result.adjusted,
+                    identifier: workoutIdentifier, version: replay?.version ?? TESScoring.version,
+                    score: result.adjusted,
                     samples: effortSamples
                 ))
             } catch {
                 message = "Run saved. Its effort data couldn’t be queued for iPhone."
             }
         }
+        let shared = UserDefaults(suiteName: RunGlance.suite)
         let glance = RunGlance(date: summary.date, meters: summary.meters, score: result?.adjusted)
         if let data = try? PropertyListEncoder().encode(glance) {
-            UserDefaults(suiteName: RunGlance.suite)?.set(data, forKey: RunGlance.storageKey)
+            shared?.set(data, forKey: RunGlance.storageKey)
             WidgetCenter.shared.reloadTimelines(ofKind: "LastRun")
+        }
+        // Kept apart from the last run, so a regular run leaves the Rehab complication's figures alone.
+        if rehabSettings.enabled, let result, let rehab {
+            let rehabGlance = RehabGlance(date: summary.date, load: result.raw, cap: rehab.loadCap,
+                                          cadence: rehab.runningCadence, inTarget: rehab.inTargetFraction)
+            if let data = try? PropertyListEncoder().encode(rehabGlance) {
+                shared?.set(data, forKey: RehabGlance.storageKey)
+                WidgetCenter.shared.reloadTimelines(ofKind: "RehabLoad")
+            }
         }
         do {
             try FileManager.default.createDirectory(at: Self.storage, withIntermediateDirectories: true)
@@ -579,6 +691,34 @@ final class RunRecorder: NSObject {
         phase = .finished
         WKHapticType.stop.playOnWatch()
         await refreshWeeklyDistance(including: workout)
+    }
+
+    /// The Rehab view of the run just finished. With Rehab Mode on and an automatic target, it also moves
+    /// the cadence target toward this run's running cadence and records the new target for the summary.
+    private func rehabSummary(for result: TESResult?) -> RehabSummary? {
+        guard let result, let replay else { return nil }
+        let settings = rehabSettings
+        let stats = RehabSummary.frameStats(replay.frames, target: settings.enabled ? settings.cadenceTarget : nil,
+                                            indoor: indoor)
+        var nextTarget: ClosedRange<Int>?
+        if settings.enabled, let cadence = stats.runningCadence,
+           stats.runningSeconds >= RehabSummary.minimumRunningSecondsForTarget,
+           !UserDefaults.standard.bool(forKey: RehabSettings.Key.cadenceManual) {
+            let current = RehabSettings.load().cadenceTarget
+            let target = RehabSettings.nextCadenceTarget(current: current, runningCadence: cadence)
+            if target != current {
+                RehabSettings.saveAutomaticTarget(target)
+                nextTarget = target
+            }
+        }
+        let split = RehabSummary.loadSplit(result, timeline: timeline)
+        let inTarget = settings.enabled && settings.cadenceTarget != nil && stats.runningSeconds > 0
+            ? stats.inTargetSeconds / stats.runningSeconds : nil
+        return RehabSummary(runningLoad: split.running, walkingLoad: split.walking,
+                            loadCap: settings.enabled ? settings.loadCap : nil,
+                            inTargetFraction: inTarget, runningCadence: stats.runningCadence,
+                            steepDescentSeconds: stats.steepDescentSeconds, nextCadenceTarget: nextTarget,
+                            baselineRuns: scorer.sessionCount)
     }
 
     private func resetSession() {

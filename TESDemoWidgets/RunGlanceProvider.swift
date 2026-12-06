@@ -18,11 +18,14 @@ struct RunGlanceProvider: TimelineProvider {
     struct Entry: TimelineEntry {
         let date: Date
         let run: RunGlance?
+        let rehab: RehabGlance?
         let metric: Bool
     }
 
     func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, run: RunGlance(date: .now, meters: 8200, score: 68), metric: true)
+        Entry(date: .now, run: RunGlance(date: .now, meters: 8200, score: 68),
+              rehab: RehabGlance(date: .now, load: 24, cap: 25, cadence: 162, inTarget: 0.81),
+              metric: true)
     }
 
     func getSnapshot(in context: Context, completion: (Entry) -> Void) {
@@ -38,8 +41,11 @@ struct RunGlanceProvider: TimelineProvider {
         let run = defaults?.data(forKey: RunGlance.storageKey).flatMap {
             try? PropertyListDecoder().decode(RunGlance.self, from: $0)
         }
+        let rehab = defaults?.data(forKey: RehabGlance.storageKey).flatMap {
+            try? PropertyListDecoder().decode(RehabGlance.self, from: $0)
+        }
         let metric = defaults?.object(forKey: RunGlance.unitsKey) as? Bool
             ?? (Locale.current.measurementSystem == .metric)
-        return Entry(date: .now, run: run, metric: metric)
+        return Entry(date: .now, run: run, rehab: rehab, metric: metric)
     }
 }

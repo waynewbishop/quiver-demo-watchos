@@ -1,6 +1,6 @@
 # True Effort Score Demo
 
-The TES demo records outdoor and indoor runs with HealthKit and calculates True Effort Score using Quiver 1.6.0. The workout shows pace, time, distance, heart rate, manual splits, and effort when the required sensors are available. The summary shows the finalized score, time in each effort category, and heart rate relative to the personal baseline when available.
+The TES demo records outdoor and indoor runs with HealthKit and calculates True Effort Score using Quiver 1.7.0. The workout shows pace, time, distance, heart rate, manual splits, and effort when the required sensors are available. The summary shows the finalized score, time in each effort category, and heart rate relative to the personal baseline when available.
 
 ## Run on a watch
 

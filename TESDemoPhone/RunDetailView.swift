@@ -102,6 +102,7 @@ struct RunDetailView: View {
             if let effort {
                 Section("True Effort Score") {
                     LabeledContent("Score", value: effort.score.formatted(.number.precision(.fractionLength(0))))
+                    LabeledContent("Range", value: ScoreRange(score: effort.score).rawValue)
                     effortChart(effort.samples)
                     if pairedEffort == nil {
                         Text("Estimated from HealthKit measurements using the standard TES model.")
@@ -201,7 +202,7 @@ struct RunDetailView: View {
                 scoring.cancel()
             }
             if !Task.isCancelled {
-                library.updateEstimate(for: workout, score: importedEffort?.score)
+                library.updateEstimate(for: workout, record: importedEffort)
             }
         } catch {
             if !Task.isCancelled { measurementError = true }

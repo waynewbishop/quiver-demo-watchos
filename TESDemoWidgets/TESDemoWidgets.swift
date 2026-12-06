@@ -20,5 +20,6 @@ struct TESDemoWidgets: WidgetBundle {
         StartRunWidget()
         LastRunWidget()
         WeeklyDistanceWidget()
+        RehabLoadWidget()
     }
 }

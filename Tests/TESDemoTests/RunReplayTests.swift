@@ -20,7 +20,7 @@ final class RunReplayTests: XCTestCase {
     @MainActor
     func testReplayPreservesResultAndExcludesGapFromActiveTime() throws {
         var live = TrueEffortScore()
-        var replay = RunReplay(version: "1.6.0", startingModel: live, indoor: false)
+        var replay = RunReplay(version: TESScoring.version, startingModel: live, indoor: false)
         let start = Date(timeIntervalSinceReferenceDate: 0)
         for index in 0..<50 {
             let seconds = Double(index * 2 + (index >= 25 ? 120 : 0))
@@ -41,7 +41,7 @@ final class RunReplayTests: XCTestCase {
     }
 
     func testEmptyReplayHasNoResult() {
-        let replay = RunReplay(version: "1.6.0", startingModel: TrueEffortScore(), indoor: false)
+        let replay = RunReplay(version: TESScoring.version, startingModel: TrueEffortScore(), indoor: false)
         XCTAssertNil(replay.result())
     }
 }

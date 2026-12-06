@@ -23,3 +23,16 @@ struct RunGlance: Codable, Equatable, Sendable {
     let meters: Double
     let score: Double?
 }
+
+/// The last Rehab run's figures the Rehab Load complication shows. Saved under its own key, so a
+/// regular run doesn't replace them.
+struct RehabGlance: Codable, Equatable, Sendable {
+    static let storageKey = "lastRehabGlance"
+
+    let date: Date
+    /// Raw TES load, the same measure the live cap alert uses.
+    let load: Double
+    let cap: Int?
+    let cadence: Double?
+    let inTarget: Double?
+}

@@ -25,6 +25,15 @@ struct ContentView: View {
     @AppStorage("intervalWorkSeconds") private var intervalWorkSeconds = 120
     @AppStorage("intervalRecoverySeconds") private var intervalRecoverySeconds = 60
     @AppStorage("primaryPace") private var primaryPace = PaceDisplay.current
+    @AppStorage("onboardingComplete") private var onboardingComplete = false
+    @AppStorage(RehabSettings.Key.enabled) private var rehabEnabled = false
+    @AppStorage(RehabSettings.Key.cadenceLow) private var cadenceLow = 0
+    @AppStorage(RehabSettings.Key.cadenceHigh) private var cadenceHigh = 0
+    @AppStorage(RehabSettings.Key.cadenceManual) private var cadenceManual = false
+    @AppStorage(RehabSettings.Key.loadCap) private var loadCap = RehabSettings.defaultLoadCap
+    @AppStorage(RehabSettings.Key.cadenceTaps) private var cadenceTaps = true
+    @AppStorage(RehabSettings.Key.driftAlert) private var driftAlert = true
+    @State private var showSensorCheck = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var page = 0
     @State private var showLastRun = false
@@ -43,6 +52,30 @@ struct ContentView: View {
         }
     }
 
+    /// What can cover the run pages: the sensor check as a run begins, or the load cap alert.
+    private enum RunOverlay: Identifiable {
+        case sensors
+        case cap(RehabMonitor.CapLevel)
+
+        var id: String {
+            switch self {
+            case .sensors: "sensors"
+            case .cap(let level): "cap-\(level.rawValue)"
+            }
+        }
+    }
+
+    private var overlay: Binding<RunOverlay?> {
+        Binding {
+            if showSensorCheck { return .sensors }
+            return run.capAlert.map { .cap($0) }
+        } set: { value in
+            guard value == nil else { return }
+            showSensorCheck = false
+            run.capAlert = nil
+        }
+    }
+
     private var displayedPace: Double? {
         switch primaryPace {
         case .current: run.pace
@@ -54,7 +87,12 @@ struct ContentView: View {
     var body: some View {
         Group {
             switch run.phase {
-            case .ready: startScreen
+            case .ready:
+                if onboardingComplete {
+                    startScreen
+                } else {
+                    OnboardingView(run: run) { onboardingComplete = true }
+                }
             case .starting: ProgressView("Starting run")
             case .running, .paused: workout
             case .saving: ProgressView("Saving run")
@@ -106,6 +144,11 @@ struct ContentView: View {
             List {
                 startButton(indoor: lastRunWasIndoor)
                 startButton(indoor: !lastRunWasIndoor)
+                if rehabEnabled {
+                    NavigationLink { runSettings } label: {
+                        Text(rehabLine).font(.footnote).foregroundStyle(.tint)
+                    }
+                }
                 if let message = run.message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -117,24 +160,7 @@ struct ContentView: View {
                     }
                 }
                 NavigationLink {
-                    Form {
-                        Toggle("Kilometers", isOn: $units)
-                        NavigationLink("About TES") {
-                            EffortGuideView(baselineStatus: run.baselineStatus)
-                        }
-                        Toggle("Timed Intervals", isOn: $intervalsEnabled)
-                        if intervalsEnabled {
-                            Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
-                            Stepper("Work: \(intervalWorkSeconds) sec", value: $intervalWorkSeconds, in: 15...900, step: 15)
-                            Stepper("Recovery: \(intervalRecoverySeconds) sec", value: $intervalRecoverySeconds, in: 15...900, step: 15)
-                        }
-                        Picker("Primary Metric", selection: $primaryPace) {
-                            ForEach(PaceDisplay.allCases, id: \.self) { option in
-                                Text(option.title).tag(option)
-                            }
-                        }
-                    }
-                    .navigationTitle("Run Settings")
+                    runSettings
                 } label: {
                     Label("Run Settings", systemImage: "gearshape")
                 }
@@ -146,6 +172,63 @@ struct ContentView: View {
         }
     }
 
+    private var runSettings: some View {
+        Form {
+            Toggle("Kilometers", isOn: $units)
+            NavigationLink("About TES") {
+                EffortGuideView(baselineStatus: run.baselineStatus,
+                                baselineEquation: run.baselineEquation,
+                                showsRehab: true)
+            }
+            Toggle("Timed Intervals", isOn: $intervalsEnabled)
+            if intervalsEnabled {
+                Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
+                Stepper("Work: \(intervalWorkSeconds) sec", value: $intervalWorkSeconds, in: 15...900, step: 15)
+                Stepper("Recovery: \(intervalRecoverySeconds) sec", value: $intervalRecoverySeconds, in: 15...900, step: 15)
+            }
+            Picker("Primary Metric", selection: $primaryPace) {
+                ForEach(PaceDisplay.allCases, id: \.self) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            Section("Rehab") {
+                Toggle("Rehab Mode", isOn: $rehabEnabled)
+                if rehabEnabled {
+                    Stepper(cadenceTargetLabel, value: cadenceTargetCentre, in: 120...200)
+                    if cadenceManual {
+                        Button("Use Automatic Target") { cadenceManual = false }
+                    }
+                    Stepper("Load Cap: \(loadCap)", value: $loadCap, in: 5...140, step: 5)
+                    Toggle("Cadence Taps", isOn: $cadenceTaps)
+                    Toggle("Pace Drift Alert", isOn: $driftAlert)
+                }
+            }
+        }
+        .navigationTitle("Run Settings")
+    }
+
+    /// The Start list line under the start buttons: today's cap and cadence target.
+    private var rehabLine: String {
+        let cap = loadCap > 0 ? "cap \(loadCap)" : "no cap"
+        let target = cadenceLow > 0 ? "\(cadenceLow)–\(cadenceHigh) spm" : "target after first run"
+        return "Rehab · \(cap) · \(target)"
+    }
+
+    private var cadenceTargetLabel: String {
+        cadenceLow > 0 ? "Cadence: \(cadenceLow)–\(cadenceHigh)" : "Cadence: Automatic"
+    }
+
+    /// Steps the target's centre; setting it by hand stops the automatic updates.
+    private var cadenceTargetCentre: Binding<Int> {
+        Binding {
+            cadenceLow > 0 ? (cadenceLow + cadenceHigh) / 2 : 162
+        } set: { centre in
+            cadenceLow = centre - RehabSettings.targetHalfWidth
+            cadenceHigh = centre + RehabSettings.targetHalfWidth
+            cadenceManual = true
+        }
+    }
+
     private func startButton(indoor: Bool) -> some View {
         Button {
             let plan = intervalsEnabled ? RunIntervals(
@@ -154,8 +237,11 @@ struct ContentView: View {
             ) : nil
             page = plan == nil ? 0 : 1
             Task {
-                await run.start(indoor: indoor, intervals: plan)
-                if run.phase == .running { lastRunWasIndoor = indoor }
+                await run.start(indoor: indoor, intervals: plan, rehab: RehabSettings.load())
+                if run.phase == .running {
+                    lastRunWasIndoor = indoor
+                    showSensorCheck = true
+                }
             }
         } label: {
             Label(indoor ? "Indoor Run" : "Outdoor Run",
@@ -209,6 +295,11 @@ struct ContentView: View {
             .padding(.horizontal, 8)
             .tag(0)
 
+            if run.rehabSettings.enabled {
+                RehabPageView(run: run, pace: pace, clock: clock, secondsPerPaceUnit: units ? 60 : 96.56064)
+                    .tag(5)
+            }
+
             VStack(alignment: .leading, spacing: 10) {
                 if let interval = run.interval {
                     intervalHeading(interval)
@@ -228,19 +319,27 @@ struct ContentView: View {
             .tag(1)
 
             VStack(alignment: .leading, spacing: 10) {
-                metric("Effort", run.effort?.label ?? "—")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Effort").font(.caption).foregroundStyle(.secondary)
+                    Text(run.effort?.label ?? "—").font(.title3.weight(.semibold))
+                }
+                .accessibilityElement(children: .combine)
                 if let score = run.liveScore {
                     metric("Live TES", score.formatted(.number.precision(.fractionLength(0))))
                 }
                 if let gap = run.liveResidual {
                     metric("HR vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
+                } else if run.heartRateMissing {
+                    VStack(alignment: .leading, spacing: 2) {
+                        metric("HR vs. Expected", "—")
+                        Text("No heart rate · TES paused")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 if let grade = run.grade {
                     metric("Grade", grade.formatted(.number.precision(.fractionLength(1))) + "%")
                 }
-                if let meters = run.elevation.meters {
-                    metric("Elevation Gain", elevation(meters))
-                } else if let cadence = run.cadence {
+                if let cadence = run.cadence {
                     metric("Cadence", "\(Int(cadence.rounded())) spm")
                 }
                 if run.effort == nil {
@@ -259,6 +358,15 @@ struct ContentView: View {
             .tag(3)
         }
         .tabViewStyle(.verticalPage)
+        .fullScreenCover(item: overlay) { item in
+            switch item {
+            case .sensors:
+                SensorCheckView(run: run) { showSensorCheck = false }
+            case .cap(let level):
+                CapAlertView(level: level, score: run.liveScore ?? 0, cap: run.rehabSettings.loadCap ?? 0,
+                             minutesToCap: run.rehabStatus.minutesToCap) { run.capAlert = nil }
+            }
+        }
     }
 
     private var saveFailure: some View {
@@ -281,15 +389,38 @@ struct ContentView: View {
                 metric("Time", clock(summary.seconds))
                 metric("Average Pace", pace(summary.meters > 0 ? summary.seconds / 60 / (summary.meters / 1000) : nil))
             }
+            if let rehab = summary.rehab, let result = summary.result {
+                Section("Load") {
+                    metric("Running Load", rehab.runningLoad.formatted(.number.precision(.fractionLength(1))))
+                    metric("Walking Load", rehab.walkingLoad.formatted(.number.precision(.fractionLength(1))))
+                    if let cap = rehab.loadCap {
+                        metric("Cap Used", result.raw.formatted(.number.precision(.fractionLength(0))) + " of \(cap)")
+                    }
+                    if let share = rehab.inTargetFraction {
+                        metric("In Cadence Target", share.formatted(.percent.precision(.fractionLength(0))))
+                    }
+                    if let cadence = rehab.runningCadence {
+                        metric("Running Cadence", "\(Int(cadence.rounded())) spm")
+                    }
+                    if summary.indoor == false {
+                        metric("Steep Descent Time", clock(rehab.steepDescentSeconds))
+                    }
+                }
+            }
             Section("True Effort Score") {
                 if let result = summary.result {
                     metric("Score", result.adjusted.formatted(.number.precision(.fractionLength(0))))
+                    metric("Range", ScoreRange(score: result.adjusted).rawValue)
                     ForEach(EffortClass.allCases, id: \.self) { band in
                         let time = result.time(in: band)
                         if time >= 1 { metric(band.label, clock(time)) }
                     }
                     if summary.hardDownhillSeconds >= 60 {
                         metric("Hard Effort Downhill", clock(summary.hardDownhillSeconds))
+                    }
+                    metric("Average Heart Rate", bpm(result.averageHeartRate))
+                    if let expected = result.expectedHeartRate {
+                        metric("Expected Heart Rate", bpm(expected))
                     }
                     if let gap = result.meanResidual {
                         metric("Heart Rate vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
@@ -343,6 +474,16 @@ struct ContentView: View {
                     }
                 }
             }
+            if let rehab = summary.rehab {
+                Section("Next Run") {
+                    if let target = rehab.nextCadenceTarget {
+                        Text("Cadence target now \(target.lowerBound)–\(target.upperBound)")
+                    }
+                    Text("Baseline: \(rehab.baselineRuns) outdoor run" + (rehab.baselineRuns == 1 ? "" : "s"))
+                        .foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+            }
             if run.phase == .finished, let message = run.message {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
@@ -394,6 +535,10 @@ struct ContentView: View {
     private func pace(_ minutesPerKilometer: Double?) -> String {
         guard let minutesPerKilometer else { return "—" }
         return clock((minutesPerKilometer * (units ? 60 : 96.56064)).rounded()) + (units ? " /km" : " /mi")
+    }
+
+    private func bpm(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0))) + " bpm"
     }
 
     private func multiplier(_ value: Double) -> String {

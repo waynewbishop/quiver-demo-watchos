@@ -47,7 +47,7 @@ nonisolated enum ImportedRunScorer {
 
     static func score(_ inputs: Inputs) -> RunEffortRecord? {
         let workout = inputs.workout
-        guard workout.duration >= 60, !inputs.heartRate.isEmpty, !inputs.speed.isEmpty,
+        guard !inputs.heartRate.isEmpty, !inputs.speed.isEmpty,
               !inputs.stride.isEmpty, !inputs.oscillation.isEmpty else { return nil }
         let indoor = workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool == true
         guard indoor || !inputs.locations.isEmpty else { return nil }
@@ -71,7 +71,7 @@ nonisolated enum ImportedRunScorer {
         }.sorted { $0.dateInterval.start < $1.dateInterval.start }
         var nextEvent = 0
         var paused = false
-        var previous: Date?
+        var clock = EffortFrame.Clock()
         var date = workout.startDate
         while date <= workout.endDate {
             if Task.isCancelled { return nil }
@@ -79,7 +79,7 @@ nonisolated enum ImportedRunScorer {
             while nextEvent < events.count, events[nextEvent].dateInterval.start <= date {
                 let type = events[nextEvent].type
                 paused = type == .pause || type == .motionPaused
-                previous = nil
+                clock.breakSegment()
                 nextEvent += 1
             }
             guard !paused else { continue }
@@ -89,32 +89,24 @@ nonisolated enum ImportedRunScorer {
                   let velocity = speed.value(at: date, within: 6), velocity > 0.4,
                   let stepLength = stride.value(at: date, within: 8),
                   let bounce = oscillation.value(at: date, within: 8) else {
-                previous = nil
+                clock.breakSegment()
                 continue
             }
             let cadence = 60 * velocity / stepLength
             guard cadence.isFinite, cadence > 0 else {
-                previous = nil
+                clock.breakSegment()
                 continue
             }
-            if previous == nil, model.sampleCount > 0 {
-                model.pause()
-                model.resume()
-            }
-            model.record(heartRate: beats, pace: 1000 / (60 * velocity), cadence: cadence,
-                         grade: terrain.grade, verticalOscillation: bounce, altitude: terrain.altitude, at: date)
-            if let previous, let effort = model.currentEffort {
-                samples.append(RunEffortRecord.Sample(
-                    date: date, duration: date.timeIntervalSince(previous), effort: effort.label,
-                    grade: terrain.grade, heartRate: beats, expectedHeartRate: nil
-                ))
-            }
-            previous = date
+            let frame = EffortFrame(date: date, heartRate: beats, pace: 1000 / (60 * velocity), cadence: cadence,
+                                    grade: terrain.grade, verticalOscillation: bounce, altitude: terrain.altitude,
+                                    heartRateTrust: 1, beginsSegment: clock.beginsSegment(at: date))
+            if let sample = frame.sample(in: &model) { samples.append(sample) }
         }
-        guard model.timerTime >= 60,
-              model.timerTime <= workout.duration + 2,
+        // finalize() applies Quiver's 60-second floor to the scored active time.
+        guard model.timerTime <= workout.duration + 2,
               let result = model.finalize() else { return nil }
-        return RunEffortRecord(identifier: workout.uuid, version: "1.6.0", score: result.adjusted, samples: samples)
+        return RunEffortRecord(identifier: workout.uuid, version: TESScoring.version,
+                               score: result.adjusted, samples: samples)
     }
 
     private static func terrain(at date: Date, along route: [CLLocation],

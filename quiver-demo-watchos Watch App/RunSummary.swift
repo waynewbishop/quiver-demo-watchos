@@ -21,6 +21,8 @@ struct RunSummary: Codable, Equatable, Sendable {
         let duration: TimeInterval
         let grade: Double
         let effort: EffortClass
+        /// Whether the runner was walking, by Quiver's walking gate. nil in samples saved before Rehab Mode.
+        var walking: Bool? = nil
     }
 
     let date: Date
@@ -31,6 +33,8 @@ struct RunSummary: Codable, Equatable, Sendable {
     let indoor: Bool?
     let timeline: [EffortSample]?
     let elevationMeters: Double?
+    /// Load split, cadence and steep descent time. nil in summaries saved before Rehab Mode.
+    var rehab: RehabSummary? = nil
 
     /// Time classified as Hard while the recorded grade was at or below −3%.
     var hardDownhillSeconds: TimeInterval {

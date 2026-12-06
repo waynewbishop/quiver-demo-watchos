@@ -23,7 +23,7 @@ final class RunCSVTests: XCTestCase {
         let summary = RunSummary(date: date, seconds: 80, meters: 300, result: nil,
                                  scoredSeconds: 0, indoor: false, timeline: nil, elevationMeters: nil)
         var scorer = TrueEffortScore()
-        var replay = RunReplay(version: "1.6.0", startingModel: scorer, indoor: false)
+        var replay = RunReplay(version: TESScoring.version, startingModel: scorer, indoor: false)
         let frame = RunReplay.Frame(date: date, heartRate: 132, pace: 5, cadence: 160,
                                     grade: -4, verticalOscillation: 8, altitude: 100,
                                     heartRateTrust: 1, beginsSegment: true)
