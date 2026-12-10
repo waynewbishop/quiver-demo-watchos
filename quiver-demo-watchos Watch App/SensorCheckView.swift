@@ -14,7 +14,7 @@
 import SwiftUI
 
 /// Shown as a run begins: which of the sensors TES needs are live, with each one's current reading so
-/// the runner can see the watch is really reading them. It closes itself once they all are, after a minute,
+/// the runner can see the watch is really reading them. It closes itself once heart rate, cadence and VO are, after a minute,
 /// or on Start Now. Cancel throws the run away. The workout is already recording underneath.
 struct SensorCheckView: View {
     let run: RunRecorder
@@ -37,7 +37,9 @@ struct SensorCheckView: View {
         return list
     }
 
-    private var allReady: Bool { checks.allSatisfy { $0.reading != nil } }
+    /// Heart rate, cadence and VO are enough to close the sheet. GPS can finish locking while the runner
+    /// sees the workout, where the Pace page shows "Finding GPS" until it does.
+    private var allReady: Bool { checks.filter { $0.name != "GPS" }.allSatisfy { $0.reading != nil } }
 
     var body: some View {
         ScrollView {

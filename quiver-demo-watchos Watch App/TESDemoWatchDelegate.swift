@@ -15,7 +15,8 @@ import WatchKit
 
 @MainActor
 final class TESDemoWatchDelegate: NSObject, WKApplicationDelegate {
-    let recorder = RunRecorder()
+    /// The one recorder, shared with the Action button intents.
+    let recorder = RunRecorder.shared
 
     func handleActiveWorkoutRecovery() {
         Task { await recorder.recoverWorkout() }

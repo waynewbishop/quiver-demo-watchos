@@ -26,6 +26,7 @@ struct ContentView: View {
     @AppStorage("intervalRecoverySeconds") private var intervalRecoverySeconds = 60
     @AppStorage("intervalWarmupSeconds") private var intervalWarmupSeconds = 0
     @AppStorage("intervalCooldownSeconds") private var intervalCooldownSeconds = 0
+    @AppStorage(ActionButtonPress.key) private var actionButtonPress = ActionButtonPress.fallback.rawValue
     @AppStorage("primaryPace") private var primaryPace = PaceDisplay.current
     @AppStorage("onboardingComplete") private var onboardingComplete = false
     @AppStorage(RehabSettings.Key.enabled) private var rehabEnabled = false
@@ -38,6 +39,8 @@ struct ContentView: View {
     @State private var showSensorCheck = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var page = 0
+    /// 0 is the controls, one swipe to the left of the run pages (as in Apple's Workout app); 1 is the pages.
+    @State private var side = 1
     @State private var showLastRun = false
     @State private var confirmEnd = false
     @State private var confirmDiscard = false
@@ -190,7 +193,7 @@ struct ContentView: View {
                                 showsRehab: true)
             }
             Section {
-                Toggle("Run–Walk Intervals", isOn: $intervalsEnabled)
+                Toggle("Intervals", isOn: $intervalsEnabled)
                 if intervalsEnabled {
                     Stepper("Warm-up Walk: \(minutes(intervalWarmupSeconds))", value: $intervalWarmupSeconds, in: 0...1800, step: 60)
                     Stepper("Run: \(clock(Double(intervalWorkSeconds)))", value: $intervalWorkSeconds, in: 15...1800, step: 15)
@@ -198,17 +201,33 @@ struct ContentView: View {
                     Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
                     Stepper("Cool-down Walk: \(minutes(intervalCooldownSeconds))", value: $intervalCooldownSeconds, in: 0...1800, step: 60)
                 }
+            } header: {
+                Text("Run–Walk")
             } footer: {
                 if intervalsEnabled, let plan = intervalPlanSetting {
                     Text("\(clock(plan.runningSeconds)) of running · \(clock(plan.totalSeconds)) in all. The last run has no walk after it.")
                 }
+            }
+            Section {
+                Picker("Action Button", selection: $actionButtonPress) {
+                    ForEach(ActionButtonPress.allCases, id: \.rawValue) { press in
+                        Text(press.title).tag(press.rawValue)
+                    }
+                }
+                .onChange(of: actionButtonPress) {
+                    // Switch the Action button mid-run too.
+                    if run.phase == .running || run.phase == .paused { run.donateActionButton() }
+                }
+            } footer: {
+                Text("Apple Watch Ultra: what a press does during a run. Choose TES Demo in Settings › Action Button first. Press it with the side button to pause or resume.")
             }
             Picker("Primary Metric", selection: $primaryPace) {
                 ForEach(PaceDisplay.allCases, id: \.self) { option in
                     Text(option.title).tag(option)
                 }
             }
-            Section("Rehab") {
+            // No group heading: the Rehab Mode switch names the group, and the rows below only show when it is on.
+            Section {
                 Toggle("Rehab Mode", isOn: $rehabEnabled)
                 if rehabEnabled {
                     Stepper(cadenceTargetLabel, value: cadenceTargetCentre, in: 120...200)
@@ -254,6 +273,7 @@ struct ContentView: View {
         Button {
             let plan = intervalsEnabled ? intervalPlanSetting : nil
             page = plan == nil ? 0 : 1
+            side = 1
             Task {
                 await run.start(indoor: indoor, intervals: plan, rehab: RehabSettings.load())
                 if run.phase == .running {
@@ -287,11 +307,53 @@ struct ContentView: View {
         return seconds / 60 / (meters / 1000)
     }
 
+    /// Pause, Resume and End Run sit one swipe to the side of whichever run page is showing, so the runner
+    /// never has to scroll through the pages to reach them.
     private var workout: some View {
+        TabView(selection: $side) {
+            workoutControls.tag(0)
+            runPages.tag(1)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        // A run started from the Action button opens on the run pages too.
+        .onAppear { side = 1 }
+        .fullScreenCover(item: overlay) { item in
+            switch item {
+            case .sensors:
+                SensorCheckView(run: run) { showSensorCheck = false }
+            case .cap(let level):
+                CapAlertView(level: level, score: run.liveScore ?? 0, cap: run.rehabSettings.loadCap ?? 0,
+                             minutesToCap: run.rehabStatus.minutesToCap) { run.capAlert = nil }
+            }
+        }
+    }
+
+    private var workoutControls: some View {
+        VStack(spacing: 8) {
+            Button(run.phase == .paused ? "Resume" : "Pause",
+                   systemImage: run.phase == .paused ? "play.fill" : "pause.fill") {
+                let resuming = run.phase == .paused
+                run.pauseOrResume()
+                // After Resume, go straight back to the page the runner was on.
+                if resuming { withAnimation { side = 1 } }
+            }
+            .handGestureShortcut(.primaryAction)
+            Button("End Run", systemImage: "stop.fill", role: .destructive) { confirmEnd = true }
+        }
+    }
+
+    private var runPages: some View {
         TabView(selection: $page) {
             VStack(alignment: .leading, spacing: 7) {
-                Text(run.phase == .paused ? "Paused" : primaryPace.title)
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(run.phase == .paused ? "Paused" : primaryPace.title)
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    // The workout is recording; GPS may still be locking after the sensor check closed.
+                    if !run.isIndoor, run.grade == nil, run.phase == .running {
+                        Text("Finding GPS").font(.caption2).foregroundStyle(.yellow)
+                    }
+                }
                 Text(pace(displayedPace))
                     .font(.system(size: 40, weight: .semibold, design: .rounded))
                     .minimumScaleFactor(0.55)
@@ -399,23 +461,8 @@ struct ContentView: View {
             .padding(.horizontal, 8)
             .tag(1)
 
-            VStack(spacing: 8) {
-                Button(run.phase == .paused ? "Resume" : "Pause",
-                       systemImage: run.phase == .paused ? "play.fill" : "pause.fill") { run.pauseOrResume() }
-                Button("End Run", systemImage: "stop.fill", role: .destructive) { confirmEnd = true }
-            }
-            .tag(3)
         }
         .tabViewStyle(.verticalPage)
-        .fullScreenCover(item: overlay) { item in
-            switch item {
-            case .sensors:
-                SensorCheckView(run: run) { showSensorCheck = false }
-            case .cap(let level):
-                CapAlertView(level: level, score: run.liveScore ?? 0, cap: run.rehabSettings.loadCap ?? 0,
-                             minutesToCap: run.rehabStatus.minutesToCap) { run.capAlert = nil }
-            }
-        }
     }
 
     private var saveFailure: some View {
@@ -428,31 +475,19 @@ struct ContentView: View {
         }
     }
 
+    /// Leads with the reason to open it: the score, its range and the residual chart (and, on a Rehab run,
+    /// cap used and cadence adherence first), then How did it feel? while the run is fresh, then the
+    /// standard stats and the detail.
     private func summaryScreen(_ summary: RunSummary) -> some View {
         List {
-            Section {
-                metric("Distance", distance(summary.meters))
-                if let meters = summary.elevationMeters {
-                    metric("Elevation Gain", elevation(meters))
-                }
-                metric("Time", clock(summary.seconds))
-                metric("Average Pace", pace(summary.meters > 0 ? summary.seconds / 60 / (summary.meters / 1000) : nil))
-            }
-            if let rehab = summary.rehab, let result = summary.result {
-                Section("Load") {
-                    metric("Running Load", rehab.runningLoad.formatted(.number.precision(.fractionLength(1))))
-                    metric("Walking Load", rehab.walkingLoad.formatted(.number.precision(.fractionLength(1))))
+            if let rehab = summary.rehab, let result = summary.result,
+               rehab.loadCap != nil || rehab.inTargetFraction != nil {
+                Section("Rehab") {
                     if let cap = rehab.loadCap {
                         metric("Cap Used", result.raw.formatted(.number.precision(.fractionLength(0))) + " of \(cap)")
                     }
                     if let share = rehab.inTargetFraction {
                         metric("In Cadence Target", share.formatted(.percent.precision(.fractionLength(0))))
-                    }
-                    if let cadence = rehab.runningCadence {
-                        metric("Running Cadence", "\(Int(cadence.rounded())) spm")
-                    }
-                    if summary.indoor == false {
-                        metric("Steep Descent Time", clock(rehab.steepDescentSeconds))
                     }
                 }
             }
@@ -467,33 +502,28 @@ struct ContentView: View {
                             ResidualChart(points: trace).frame(height: 70)
                         }
                     }
-                    ForEach(EffortClass.allCases, id: \.self) { band in
-                        let time = result.time(in: band)
-                        if time >= 1 { metric(band.label, clock(time)) }
-                    }
-                    if summary.hardDownhillSeconds >= 60 {
-                        metric("Hard Effort Downhill", clock(summary.hardDownhillSeconds))
-                    }
-                    if let expected = result.expectedHeartRate {
-                        metric("Expected Heart Rate", bpm(expected))
-                    }
-                    if let gap = result.meanResidual {
-                        metric("Heart Rate vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
-                    }
                 } else {
                     Text(summary.seconds < 60
                          ? "An effort score needs at least one minute of active running data."
                          : "This run had too little complete sensor data for an effort score.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if let covered = summary.scoredSeconds, summary.seconds > 0 {
-                    let fraction = min(1, covered / summary.seconds)
-                    metric("Sensor Coverage", fraction.formatted(.percent.precision(.fractionLength(0))))
+            }
+            Section {
+                Picker("How did it feel?", selection: feeling(for: summary)) {
+                    Text("Skip").tag(Int?.none)
+                    ForEach(1...10, id: \.self) { rating in
+                        Text(rating, format: .number).tag(Optional(rating))
+                    }
                 }
-                if summary.indoor == true, summary.result != nil {
-                    Text("Scored at a fixed 0.5% grade.")
-                        .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section {
+                metric("Distance", distance(summary.meters))
+                if let meters = summary.elevationMeters {
+                    metric("Elevation Gain", elevation(meters))
                 }
+                metric("Time", clock(summary.seconds))
+                metric("Average Pace", pace(summary.meters > 0 ? summary.seconds / 60 / (summary.meters / 1000) : nil))
             }
             if let inputs = summary.inputs {
                 // The averages of what TES scored on: everything that went into the number above.
@@ -513,7 +543,42 @@ struct ContentView: View {
                     }
                 }
             }
+            if let rehab = summary.rehab, summary.result != nil {
+                Section("Load") {
+                    metric("Running Load", rehab.runningLoad.formatted(.number.precision(.fractionLength(1))))
+                    metric("Walking Load", rehab.walkingLoad.formatted(.number.precision(.fractionLength(1))))
+                    if let cadence = rehab.runningCadence {
+                        metric("Running Cadence", "\(Int(cadence.rounded())) spm")
+                    }
+                    if summary.indoor == false {
+                        metric("Steep Descent Time", clock(rehab.steepDescentSeconds))
+                    }
+                }
+            }
             if let result = summary.result {
+                Section("Effort") {
+                    ForEach(EffortClass.allCases, id: \.self) { band in
+                        let time = result.time(in: band)
+                        if time >= 1 { metric(band.label, clock(time)) }
+                    }
+                    if summary.hardDownhillSeconds >= 60 {
+                        metric("Hard Effort Downhill", clock(summary.hardDownhillSeconds))
+                    }
+                    if let expected = result.expectedHeartRate {
+                        metric("Expected Heart Rate", bpm(expected))
+                    }
+                    if let gap = result.meanResidual {
+                        metric("Heart Rate vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
+                    }
+                    if let covered = summary.scoredSeconds, summary.seconds > 0 {
+                        let fraction = min(1, covered / summary.seconds)
+                        metric("Sensor Coverage", fraction.formatted(.percent.precision(.fractionLength(0))))
+                    }
+                    if summary.indoor == true {
+                        Text("Scored at a fixed 0.5% grade.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 Section("Score Details") {
                     metric("Base Score", result.raw.formatted(.number.precision(.fractionLength(1))))
                     if result.varianceMultiplier > 1 {
@@ -525,14 +590,6 @@ struct ContentView: View {
                     if result.transitionLoad > 0 {
                         let points = (0.1 * result.transitionLoad).formatted(.number.precision(.fractionLength(1)))
                         metric("Surges", "+" + points)
-                    }
-                }
-            }
-            Section {
-                Picker("How did it feel?", selection: feeling(for: summary)) {
-                    Text("Skip").tag(Int?.none)
-                    ForEach(1...10, id: \.self) { rating in
-                        Text(rating, format: .number).tag(Optional(rating))
                     }
                 }
             }

@@ -46,6 +46,8 @@ struct RehabPageView: View {
             } else {
                 Text("Your cadence target appears after your first run.")
                     .font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let cap = settings.loadCap {
                 VStack(alignment: .leading, spacing: 3) {
@@ -125,6 +127,17 @@ struct CadenceTargetBar: View {
     let target: ClosedRange<Int>
     let color: Color
 
+    /// Where the cadence sits, in words, so the bar doesn't rely on colour or marker position alone.
+    private var cue: String? {
+        guard let cadence else { return nil }
+        switch RehabSettings.zone(of: cadence, target: target) {
+        case .inTarget: return "On target"
+        case .close: return cadence < Double(target.lowerBound) ? "Just below" : "Just above"
+        case .low: return "Below target"
+        case .high: return "Above target"
+        }
+    }
+
     var body: some View {
         let low = Double(target.lowerBound - 8)
         let high = Double(target.upperBound + 9)
@@ -155,7 +168,8 @@ struct CadenceTargetBar: View {
             HStack {
                 Text("\(Int(low))")
                 Spacer()
-                Text("target \(target.lowerBound)–\(target.upperBound)")
+                Text(cue.map { "\($0) · \(target.lowerBound)–\(target.upperBound)" }
+                     ?? "target \(target.lowerBound)–\(target.upperBound)")
                 Spacer()
                 Text("\(Int(high))")
             }
@@ -164,5 +178,6 @@ struct CadenceTargetBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cadence target \(target.lowerBound) to \(target.upperBound) steps a minute")
+        .accessibilityValue(cue ?? "No running cadence")
     }
 }

@@ -15,12 +15,12 @@ import Foundation
 
 /// A run–walk session driven by the HealthKit active clock: an optional warm-up walk, run and walk blocks
 /// repeated, then an optional cool-down walk.
-struct RunIntervals: Codable, Equatable, Sendable {
-    enum Phase: Equatable, Sendable {
+nonisolated struct RunIntervals: Codable, Equatable, Sendable {
+    nonisolated enum Phase: Equatable, Sendable {
         case warmup, work(Int), recovery(Int), cooldown, complete
     }
 
-    struct Position: Equatable, Sendable {
+    nonisolated struct Position: Equatable, Sendable {
         let phase: Phase
         let remaining: TimeInterval
     }
@@ -41,6 +41,18 @@ struct RunIntervals: Codable, Equatable, Sendable {
         self.recoverySeconds = recoverySeconds
         self.warmupSeconds = warmupSeconds
         self.cooldownSeconds = cooldownSeconds
+    }
+
+    /// The plan Run Settings describes, or nil when run–walk intervals are off. Same keys and defaults as
+    /// the Run Settings screen, so a run started from the Action button matches one started on screen.
+    static func saved(in defaults: UserDefaults = .standard) -> RunIntervals? {
+        guard defaults.bool(forKey: "intervalsEnabled") else { return nil }
+        func value(_ key: String, _ fallback: Int) -> Int { defaults.object(forKey: key) as? Int ?? fallback }
+        return RunIntervals(repetitions: value("intervalRepetitions", 6),
+                            workSeconds: Double(value("intervalWorkSeconds", 120)),
+                            recoverySeconds: Double(value("intervalRecoverySeconds", 60)),
+                            warmupSeconds: Double(value("intervalWarmupSeconds", 0)),
+                            cooldownSeconds: Double(value("intervalCooldownSeconds", 0)))
     }
 
     /// The whole session, warm-up and cool-down included. The last run block has no walk after it.

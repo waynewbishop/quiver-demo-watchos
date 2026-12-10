@@ -28,7 +28,7 @@ struct CapAlertView: View {
                     .font(.title2)
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
-                Text(level == .reached ? "Load cap reached" : "Nearly there").font(.headline)
+                Text(level == .reached ? "Load cap reached" : "Approaching load cap").font(.headline)
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
                     Text(score.formatted(.number.precision(.fractionLength(0))))
                         .font(.system(size: 40, weight: .semibold, design: .rounded))
@@ -40,17 +40,15 @@ struct CapAlertView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button(level == .reached ? "Walk It In" : "OK", action: dismiss)
+                // One button: both choices only ever closed the alert. The advice lives in the message.
+                Button("Back to Run", action: dismiss)
                     .buttonStyle(.borderedProminent)
-                if level == .reached {
-                    Button("Keep Running", action: dismiss)
-                }
             }
         }
     }
 
     private var detail: String {
-        if level == .reached { return "Today’s limit" }
+        if level == .reached { return "Today’s limit. Walk it in from here." }
         guard let minutes = minutesToCap else { return "Close to today’s limit" }
         return minutes < 1 ? "Under a minute of running left" : "About \(Int(minutes.rounded())) min of running left"
     }

@@ -11,6 +11,7 @@
 // ANY KIND, either express or implied. See the License for the specific language governing
 // permissions and limitations under the License.
 
+import AppIntents
 import CoreLocation
 import CoreMotion
 import HealthKit
@@ -89,6 +90,9 @@ final class RunRecorder: NSObject {
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private let motion = CMPedometer()
     @ObservationIgnored private let location = CLLocationManager()
+    /// The app's one recorder: the screens and the Action button intents both drive it.
+    static let shared = RunRecorder()
+
     @ObservationIgnored private var session: HKWorkoutSession?
     // Wall-clock starts of the current lap and run–walk block, so each can be saved with the workout as
     // a HealthKit lap (and the blocks also as segments). Strava and Fitness read these from Apple Health.
@@ -294,6 +298,7 @@ final class RunRecorder: NSObject {
             guard self.session === session, phase == .starting else { return }
             phase = .running
             canCancelStart = false
+            donateActionButton()
             lastCheckpoint = nil
             checkpoint(at: start)
             startSampling(session: session, from: start)
@@ -308,14 +313,19 @@ final class RunRecorder: NSObject {
         }
     }
 
+    /// Past `limit` points, keeps every other one (the first included), so a chart of a long run still
+    /// spans start to finish in a bounded number of points. At or under the limit, nothing changes.
+    nonisolated static func thinned<Element>(_ values: [Element], limit: Int) -> [Element] {
+        guard values.count > limit else { return values }
+        return values.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+    }
+
     /// Keeps the chart under 240 points: past that, every other point is dropped, so a long run still
     /// shows from start to finish.
     private func recordResidual(_ gap: Double) {
         residualCount += 1
         residualTrace.append(ResidualPoint(id: residualCount, minutes: seconds / 60, gap: gap))
-        if residualTrace.count > 240 {
-            residualTrace = residualTrace.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-        }
+        residualTrace = Self.thinned(residualTrace, limit: 240)
     }
 
     /// The HealthKit events for the run–walk block that just ended: a lap, so Strava shows each run and
@@ -361,6 +371,20 @@ final class RunRecorder: NSObject {
     private func saveEvents(_ events: [HKWorkoutEvent]) {
         guard !events.isEmpty, let builder else { return }
         Task { try? await builder.addWorkoutEvents(events) }
+    }
+
+    /// Sets what an Action button press does for the rest of this run, from Run Settings.
+    /// Apple Watch Ultra keeps only the latest donation, so calling this again switches it.
+    func donateActionButton() {
+        let press = ActionButtonPress.saved
+        Task {
+            switch press {
+            case .lap:
+                try? await StartRunIntent().donate(result: .result(actionButtonIntent: MarkLapIntent()))
+            case .pause:
+                try? await StartRunIntent().donate(result: .result(actionButtonIntent: PauseOrResumeRunIntent()))
+            }
+        }
     }
 
     /// Backs out of a run that is still starting: ends the session and keeps nothing.
@@ -434,6 +458,7 @@ final class RunRecorder: NSObject {
             seconds = builder.elapsedTime
             interval = intervalPlan?.position(at: seconds)
             phase = recovered.state == .paused ? .paused : .running
+            donateActionButton()
             // A forced break prevents relaunch delay from entering the next TES frame.
             clearReadings()
             startSampling(session: recovered, from: .now)
@@ -609,9 +634,7 @@ final class RunRecorder: NSObject {
             elevationSampledAt = now
             elevationTrace.append(altitude)
             // Past 360 points, keep every other one, so a long run still shows from start to finish.
-            if elevationTrace.count > 360 {
-                elevationTrace = elevationTrace.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
-            }
+            elevationTrace = Self.thinned(elevationTrace, limit: 360)
         }
         verticalOscillation = fresh(channels[.runningVerticalOscillation], at: now, maxAge: 8)
         updateRehab(at: now)
