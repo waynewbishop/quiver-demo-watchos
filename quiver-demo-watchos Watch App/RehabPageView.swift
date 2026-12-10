@@ -57,9 +57,15 @@ struct RehabPageView: View {
                         Text("/ \(cap)").font(.caption).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
-                    ProgressView(value: min(run.liveScore ?? 0, Double(cap)), total: Double(cap))
-                        .tint(.cyan)
-                        .accessibilityHidden(true)
+                    // Same look as the TES gauge on the Pace page: solid green, yellow, orange and red
+                    // quarters, here of your load cap, with the standard marker at the current load.
+                    Gauge(value: min(max(run.liveScore ?? 0, 0), Double(cap)), in: 0...Double(cap)) {
+                        EmptyView()
+                    }
+                    .gaugeStyle(.accessoryLinear)
+                    .tint(TESGauge.zones)
+                    .opacity(run.liveScore == nil ? 0.4 : 1)
+                    .accessibilityHidden(true)
                 }
             }
             HStack {
@@ -82,6 +88,10 @@ struct RehabPageView: View {
     private var segment: String? {
         guard let plan = run.intervalPlan, let position = run.interval else { return nil }
         switch position.phase {
+        case .warmup:
+            return "Warm-up \(clock(plan.warmupSeconds - position.remaining)) of \(clock(plan.warmupSeconds))"
+        case .cooldown:
+            return "Cool-down \(clock(plan.cooldownSeconds - position.remaining)) of \(clock(plan.cooldownSeconds))"
         case .work:
             return "Run \(clock(plan.workSeconds - position.remaining)) of \(clock(plan.workSeconds))"
         case .recovery:
@@ -93,8 +103,9 @@ struct RehabPageView: View {
 
     private func cadenceColor(_ status: RehabMonitor.Status) -> Color {
         switch status.cadenceState {
-        case .inTarget: .cyan
-        case .low, .high: .orange
+        case .inTarget: .white
+        case .close: .yellow
+        case .low, .high: .red
         case .walking: .secondary
         case .noTarget: .primary
         }
@@ -107,7 +118,8 @@ struct RehabPageView: View {
     }
 }
 
-/// A track from eight steps below the target to nine above, the target shaded and a marker at the cadence.
+/// A track from eight steps below the target to nine above. The target is shaded white with the close zone
+/// either side of it in yellow, and a marker sits at the cadence.
 struct CadenceTargetBar: View {
     let cadence: Double?
     let target: ClosedRange<Int>
@@ -122,7 +134,12 @@ struct CadenceTargetBar: View {
                 let x = { (value: Double) in width * min(1, max(0, (value - low) / (high - low))) }
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.gray.opacity(0.35)).frame(height: 8)
-                    Capsule().fill(Color.cyan.opacity(0.35))
+                    let closeLow = Double(target.lowerBound - RehabSettings.closeMargin)
+                    let closeHigh = Double(target.upperBound + RehabSettings.closeMargin)
+                    Capsule().fill(Color.yellow.opacity(0.35))
+                        .frame(width: x(closeHigh) - x(closeLow), height: 8)
+                        .offset(x: x(closeLow))
+                    Capsule().fill(Color.white.opacity(0.35))
                         .frame(width: x(Double(target.upperBound)) - x(Double(target.lowerBound)), height: 8)
                         .offset(x: x(Double(target.lowerBound)))
                     if let cadence {

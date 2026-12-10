@@ -37,6 +37,21 @@ final class RunRecorder: NSObject {
     var effort: EffortClass?
     private(set) var liveScore: Double?
     private(set) var liveResidual: Double?
+
+    /// One point of heart rate against what the workload should produce, for the Effort page chart.
+    nonisolated struct ResidualPoint: Identifiable, Codable, Equatable, Sendable {
+        let id: Int
+        let minutes: Double
+        let gap: Double
+    }
+
+    /// Residual every 10 s across the run. Above zero: heart rate higher than expected. Below: lower.
+    private(set) var residualTrace: [ResidualPoint] = []
+    @ObservationIgnored private var residualCount = 0
+
+    /// GPS altitude every 10 s across an outdoor run, in metres, for the faint profile on the Pace page.
+    private(set) var elevationTrace: [Double] = []
+    @ObservationIgnored private var elevationSampledAt: Date?
     @ObservationIgnored private var scoreUpdatedAt: Date?
     @ObservationIgnored private var motionPaused = false
     var splitStart = 0.0
@@ -75,6 +90,14 @@ final class RunRecorder: NSObject {
     @ObservationIgnored private let motion = CMPedometer()
     @ObservationIgnored private let location = CLLocationManager()
     @ObservationIgnored private var session: HKWorkoutSession?
+    // Wall-clock starts of the current lap and run–walk block, so each can be saved with the workout as
+    // a HealthKit lap (and the blocks also as segments). Strava and Fitness read these from Apple Health.
+    @ObservationIgnored private var lapStartDate: Date?
+    @ObservationIgnored private var blockStartDate: Date?
+    @ObservationIgnored private var blockPhase: RunIntervals.Phase?
+    /// True while a new run is starting, so the Starting screen can offer Cancel. A recovered workout
+    /// never sets it: cancelling there would throw away a run already in progress.
+    private(set) var canCancelStart = false
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
     @ObservationIgnored private var route: HKWorkoutRouteBuilder?
     @ObservationIgnored private var routePoints: [CLLocation] = []
@@ -198,6 +221,8 @@ final class RunRecorder: NSObject {
     func start(indoor: Bool, intervals: RunIntervals? = nil, rehab: RehabSettings = .off) async {
         guard phase == .ready || phase == .finished else { return }
         phase = .starting
+        canCancelStart = true
+        defer { canCancelStart = false }
         message = nil
         do {
             let workoutType = HKObjectType.workoutType()
@@ -252,15 +277,23 @@ final class RunRecorder: NSObject {
             scorer.location = indoor ? .indoor : .outdoor
             replay = RunReplay(version: TESScoring.version, startingModel: scorer, indoor: indoor)
             timeline.removeAll()
+            residualTrace.removeAll()
+            residualCount = 0
+            elevationTrace.removeAll()
+            elevationSampledAt = nil
             effortSamples.removeAll()
             workoutIdentifier = UUID()
             identifierAdded = false
             clearReadings()
             let start = Date()
+            lapStartDate = start
+            blockStartDate = start
+            blockPhase = intervals?.position(at: 0).phase
             session.startActivity(with: start)
             try await builder.beginCollection(at: start)
             guard self.session === session, phase == .starting else { return }
             phase = .running
+            canCancelStart = false
             lastCheckpoint = nil
             checkpoint(at: start)
             startSampling(session: session, from: start)
@@ -269,9 +302,75 @@ final class RunRecorder: NSObject {
             session?.end()
             builder?.discardWorkout()
             resetSession()
-            message = "Couldn’t start the run. " + error.localizedDescription
+            // A cancelled start already went back to the Start list; it isn't an error.
+            if phase == .starting { message = "Couldn’t start the run. " + error.localizedDescription }
             phase = .ready
         }
+    }
+
+    /// Keeps the chart under 240 points: past that, every other point is dropped, so a long run still
+    /// shows from start to finish.
+    private func recordResidual(_ gap: Double) {
+        residualCount += 1
+        residualTrace.append(ResidualPoint(id: residualCount, minutes: seconds / 60, gap: gap))
+        if residualTrace.count > 240 {
+            residualTrace = residualTrace.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+        }
+    }
+
+    /// The HealthKit events for the run–walk block that just ended: a lap, so Strava shows each run and
+    /// walk as its own lap, and a segment, which the Fitness app lists by name.
+    private func blockEvents(until end: Date) -> [HKWorkoutEvent] {
+        guard let start = blockStartDate, let phase = blockPhase, end > start else { return [] }
+        let name: String
+        switch phase {
+        case .warmup: name = "Warm-up Walk"
+        case .work(let n): name = "Run \(n)"
+        case .recovery(let n): name = "Walk \(n)"
+        case .cooldown: name = "Cool-down Walk"
+        case .complete: return []
+        }
+        let span = DateInterval(start: start, end: end)
+        let metadata: [String: Any] = ["TESDemoBlock": name]
+        return [HKWorkoutEvent(type: .lap, dateInterval: span, metadata: metadata),
+                HKWorkoutEvent(type: .segment, dateInterval: span, metadata: metadata)]
+    }
+
+    private func closeBlock(at end: Date) {
+        saveEvents(blockEvents(until: end))
+        blockStartDate = nil
+        blockPhase = nil
+    }
+
+    /// Saves the last open block or lap before the workout is finished, and waits for it, so the final
+    /// one is part of the saved workout.
+    private func closeLaps(at end: Date, builder: HKLiveWorkoutBuilder) async {
+        var events = blockEvents(until: end)
+        // Without intervals, the final lap is saved only if laps were marked; one lap would add nothing.
+        if intervalPlan == nil, splitNumber > 1, let lapStartDate, end > lapStartDate {
+            events.append(HKWorkoutEvent(type: .lap, dateInterval: DateInterval(start: lapStartDate, end: end),
+                                         metadata: nil))
+        }
+        blockStartDate = nil
+        blockPhase = nil
+        lapStartDate = nil
+        guard !events.isEmpty else { return }
+        try? await builder.addWorkoutEvents(events)
+    }
+
+    private func saveEvents(_ events: [HKWorkoutEvent]) {
+        guard !events.isEmpty, let builder else { return }
+        Task { try? await builder.addWorkoutEvents(events) }
+    }
+
+    /// Backs out of a run that is still starting: ends the session and keeps nothing.
+    func cancelStart() {
+        guard phase == .starting, canCancelStart else { return }
+        canCancelStart = false
+        session?.end()
+        builder?.discardWorkout()
+        resetSession()
+        phase = .ready
     }
 
     /// Reattaches to a running workout and replays the last saved TES frames.
@@ -405,6 +504,13 @@ final class RunRecorder: NSObject {
         splitStart = seconds
         splitStartMeters = meters
         splitNumber += 1
+        // With run–walk intervals on, the blocks are the laps; Mark Lap only splits the on-screen lap.
+        let now = Date()
+        if intervalPlan == nil, let lapStartDate {
+            saveEvents([HKWorkoutEvent(type: .lap, dateInterval: DateInterval(start: lapStartDate, end: now),
+                                       metadata: nil)])
+        }
+        lapStartDate = now
         checkpoint(at: .now, force: true)
         WKHapticType.click.playOnWatch()
     }
@@ -417,6 +523,18 @@ final class RunRecorder: NSObject {
     func retrySave() {
         guard phase == .saveFailed, let endDate else { return }
         Task { await save(at: endDate) }
+    }
+
+    /// Cancel from the sensor check: throws away a run that has only just started, saving nothing to
+    /// Health and leaving the baseline as it was before the run.
+    func discardJustStarted() {
+        guard phase == .running || phase == .paused else { return }
+        builder?.discardWorkout()
+        session?.end()
+        scorer.discardRun()
+        resetSession()
+        message = nil
+        phase = .ready
     }
 
     func discardAfterSaveFailure() {
@@ -455,13 +573,22 @@ final class RunRecorder: NSObject {
         if let intervalPlan {
             let next = intervalPlan.position(at: seconds)
             if next.phase != interval?.phase {
+                closeBlock(at: now)
+                blockStartDate = now
+                blockPhase = next.phase
                 switch next.phase {
+                case .warmup: break
                 case .work: WKHapticType.start.playOnWatch()
-                case .recovery: WKHapticType.directionDown.playOnWatch()
+                case .recovery, .cooldown: WKHapticType.directionDown.playOnWatch()
                 case .complete: WKHapticType.success.playOnWatch()
                 }
             }
             interval = next
+            // A recovered workout starts tracking blocks from here; the block before the restart is lost.
+            if blockStartDate == nil {
+                blockStartDate = now
+                blockPhase = next.phase
+            }
         }
         if let type = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) {
             meters = builder.statistics(for: type)?.sumQuantity()?.doubleValue(for: .meter()) ?? meters
@@ -477,6 +604,15 @@ final class RunRecorder: NSObject {
         cadence = fresh(stepRate, at: now, maxAge: 8)
         let terrain = indoor ? (grade: TrueEffortScore.indoorGrade, altitude: 0.0) : terrain(at: now)
         grade = terrain?.grade
+        if !indoor, let altitude = terrain?.altitude,
+           elevationSampledAt.map({ now.timeIntervalSince($0) >= 10 }) ?? true {
+            elevationSampledAt = now
+            elevationTrace.append(altitude)
+            // Past 360 points, keep every other one, so a long run still shows from start to finish.
+            if elevationTrace.count > 360 {
+                elevationTrace = elevationTrace.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
+            }
+        }
         verticalOscillation = fresh(channels[.runningVerticalOscillation], at: now, maxAge: 8)
         updateRehab(at: now)
 
@@ -513,6 +649,7 @@ final class RunRecorder: NSObject {
         if scoreUpdatedAt.map({ now.timeIntervalSince($0) >= 10 }) ?? true {
             liveScore = scorer.currentScore
             scoreUpdatedAt = now
+            if let gap = liveResidual { recordResidual(gap) }
         }
         let reading = scorer.currentEffort
         // Chart durations come from TES's own timer, so coverage matches what it scored.
@@ -615,6 +752,7 @@ final class RunRecorder: NSObject {
                     try? await builder.addMetadata(metadata)
                     identifierAdded = true
                 }
+                await closeLaps(at: end, builder: builder)
                 try await builder.endCollection(at: end)
                 collectionEnded = true
             }
@@ -646,7 +784,9 @@ final class RunRecorder: NSObject {
                                  meters: workout.totalDistance?.doubleValue(for: .meter()) ?? meters,
                                  result: result, scoredSeconds: scoredSeconds, indoor: indoor,
                                  timeline: result == nil ? nil : timeline, elevationMeters: elevation.meters,
-                                 rehab: rehab)
+                                 rehab: rehab,
+                                 inputs: result == nil ? nil : replay.flatMap { RunSummary.InputAverages.from($0.frames) },
+                                 residualTrace: result == nil || residualTrace.isEmpty ? nil : residualTrace)
         self.summary = summary
         lastReplay = replay
         if let result,

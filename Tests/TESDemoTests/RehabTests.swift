@@ -101,4 +101,16 @@ final class RehabTests: XCTestCase {
         XCTAssertEqual(stats.steepDescentSeconds, 2)
         XCTAssertEqual(stats.runningCadence ?? 0, (162 * 2 + 170 * 2 + 160 * 2) / 6, accuracy: 0.001)
     }
+
+    func testCloseToTheTargetReadsAsCloseAndNeverTaps() {
+        var monitor = RehabMonitor(settings: settings)
+        var events: [RehabMonitor.Event] = []
+        for second in stride(from: 0, through: 30, by: 2) {
+            events += monitor.update(at: start.addingTimeInterval(Double(second)), cadence: 156, pace: 6.5, score: nil)
+        }
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(monitor.status.cadenceState, .close)
+        XCTAssertEqual(RehabSettings.zone(of: 169, target: 158...166), .close)
+        XCTAssertEqual(RehabSettings.zone(of: 170, target: 158...166), .high)
+    }
 }

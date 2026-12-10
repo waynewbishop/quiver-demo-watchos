@@ -35,6 +35,39 @@ struct RunSummary: Codable, Equatable, Sendable {
     let elevationMeters: Double?
     /// Load split, cadence and steep descent time. nil in summaries saved before Rehab Mode.
     var rehab: RehabSummary? = nil
+    /// Averages of the signals TES scored, for the summary. nil in summaries saved before this existed.
+    var inputs: InputAverages? = nil
+    /// Heart rate against expected every 10 s across the run, for the summary chart.
+    var residualTrace: [RunRecorder.ResidualPoint]? = nil
+
+    /// Time-weighted averages of every frame TES scored, walk breaks included, as TES saw them.
+    struct InputAverages: Codable, Equatable, Sendable {
+        let heartRate: Double
+        /// Minutes per kilometre.
+        let pace: Double
+        let cadence: Double
+        let grade: Double
+        /// Centimetres.
+        let verticalOscillation: Double
+
+        /// Weights each frame by the time until the next, skipping gaps that start a new segment.
+        static func from(_ frames: [EffortFrame]) -> InputAverages? {
+            var seconds = 0.0, heartRate = 0.0, pace = 0.0, cadence = 0.0, grade = 0.0, oscillation = 0.0
+            for (frame, next) in zip(frames, frames.dropFirst()) where !next.beginsSegment {
+                let dt = next.date.timeIntervalSince(frame.date)
+                guard dt > 0, dt <= EffortFrame.Clock.maximumGap else { continue }
+                seconds += dt
+                heartRate += frame.heartRate * dt
+                pace += frame.pace * dt
+                cadence += frame.cadence * dt
+                grade += frame.grade * dt
+                oscillation += frame.verticalOscillation * dt
+            }
+            guard seconds > 0 else { return nil }
+            return InputAverages(heartRate: heartRate / seconds, pace: pace / seconds, cadence: cadence / seconds,
+                                 grade: grade / seconds, verticalOscillation: oscillation / seconds)
+        }
+    }
 
     /// Time classified as Hard while the recorded grade was at or below −3%.
     var hardDownhillSeconds: TimeInterval {

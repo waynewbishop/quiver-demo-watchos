@@ -29,7 +29,7 @@ nonisolated struct RehabMonitor: Sendable {
     }
 
     nonisolated enum CadenceState: Equatable, Sendable {
-        case noTarget, inTarget, low, high, walking
+        case noTarget, inTarget, close, low, high, walking
     }
 
     nonisolated struct Status: Equatable, Sendable {
@@ -43,7 +43,7 @@ nonisolated struct RehabMonitor: Sendable {
         var minutesToCap: Double?
     }
 
-    /// Seconds outside the cadence target before the watch taps once.
+    /// Seconds beyond the close zone before the watch taps once.
     static let outsideTargetDelay: TimeInterval = 10
     /// A pace gain of 0.25 min/km is about 24 seconds a mile.
     static let creepThreshold = 0.25
@@ -95,10 +95,15 @@ nonisolated struct RehabMonitor: Sendable {
         status.walking = walking
 
         if let cadence, !walking, let target = settings.cadenceTarget {
-            let state: CadenceState = cadence < Double(target.lowerBound) ? .low
-                : cadence > Double(target.upperBound) ? .high : .inTarget
+            let state: CadenceState = switch RehabSettings.zone(of: cadence, target: target) {
+            case .inTarget: .inTarget
+            case .close: .close
+            case .low: .low
+            case .high: .high
+            }
             status.cadenceState = state
-            if state == .inTarget {
+            // Close to the target counts as on it for the tap, so a step or two off never reads as failing.
+            if state == .inTarget || state == .close {
                 outsideTargetSince = nil
                 tappedThisExcursion = false
             } else {

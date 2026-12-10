@@ -24,6 +24,8 @@ struct ContentView: View {
     @AppStorage("intervalRepetitions") private var intervalRepetitions = 6
     @AppStorage("intervalWorkSeconds") private var intervalWorkSeconds = 120
     @AppStorage("intervalRecoverySeconds") private var intervalRecoverySeconds = 60
+    @AppStorage("intervalWarmupSeconds") private var intervalWarmupSeconds = 0
+    @AppStorage("intervalCooldownSeconds") private var intervalCooldownSeconds = 0
     @AppStorage("primaryPace") private var primaryPace = PaceDisplay.current
     @AppStorage("onboardingComplete") private var onboardingComplete = false
     @AppStorage(RehabSettings.Key.enabled) private var rehabEnabled = false
@@ -93,7 +95,16 @@ struct ContentView: View {
                 } else {
                     OnboardingView(run: run) { onboardingComplete = true }
                 }
-            case .starting: ProgressView("Starting run")
+            case .starting:
+                // Big and glanceable: nothing to read before the run starts.
+                VStack(spacing: 10) {
+                    ProgressView().controlSize(.large)
+                    Text("Starting run").font(.title3.weight(.bold))
+                    if run.canCancelStart {
+                        Button("Cancel", role: .cancel) { run.cancelStart() }
+                            .buttonStyle(.bordered)
+                    }
+                }
             case .running, .paused: workout
             case .saving: ProgressView("Saving run")
             case .saveFailed: saveFailure
@@ -144,11 +155,6 @@ struct ContentView: View {
             List {
                 startButton(indoor: lastRunWasIndoor)
                 startButton(indoor: !lastRunWasIndoor)
-                if rehabEnabled {
-                    NavigationLink { runSettings } label: {
-                        Text(rehabLine).font(.footnote).foregroundStyle(.tint)
-                    }
-                }
                 if let message = run.message {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -174,17 +180,28 @@ struct ContentView: View {
 
     private var runSettings: some View {
         Form {
-            Toggle("Kilometers", isOn: $units)
+            Picker("Distance", selection: $units) {
+                Text("Miles").tag(false)
+                Text("Kilometers").tag(true)
+            }
             NavigationLink("About TES") {
                 EffortGuideView(baselineStatus: run.baselineStatus,
                                 baselineEquation: run.baselineEquation,
                                 showsRehab: true)
             }
-            Toggle("Timed Intervals", isOn: $intervalsEnabled)
-            if intervalsEnabled {
-                Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
-                Stepper("Work: \(intervalWorkSeconds) sec", value: $intervalWorkSeconds, in: 15...900, step: 15)
-                Stepper("Recovery: \(intervalRecoverySeconds) sec", value: $intervalRecoverySeconds, in: 15...900, step: 15)
+            Section {
+                Toggle("Run–Walk Intervals", isOn: $intervalsEnabled)
+                if intervalsEnabled {
+                    Stepper("Warm-up Walk: \(minutes(intervalWarmupSeconds))", value: $intervalWarmupSeconds, in: 0...1800, step: 60)
+                    Stepper("Run: \(clock(Double(intervalWorkSeconds)))", value: $intervalWorkSeconds, in: 15...1800, step: 15)
+                    Stepper("Walk: \(clock(Double(intervalRecoverySeconds)))", value: $intervalRecoverySeconds, in: 15...900, step: 15)
+                    Stepper("Repeats: \(intervalRepetitions)", value: $intervalRepetitions, in: 1...20)
+                    Stepper("Cool-down Walk: \(minutes(intervalCooldownSeconds))", value: $intervalCooldownSeconds, in: 0...1800, step: 60)
+                }
+            } footer: {
+                if intervalsEnabled, let plan = intervalPlanSetting {
+                    Text("\(clock(plan.runningSeconds)) of running · \(clock(plan.totalSeconds)) in all. The last run has no walk after it.")
+                }
             }
             Picker("Primary Metric", selection: $primaryPace) {
                 ForEach(PaceDisplay.allCases, id: \.self) { option in
@@ -207,13 +224,6 @@ struct ContentView: View {
         .navigationTitle("Run Settings")
     }
 
-    /// The Start list line under the start buttons: today's cap and cadence target.
-    private var rehabLine: String {
-        let cap = loadCap > 0 ? "cap \(loadCap)" : "no cap"
-        let target = cadenceLow > 0 ? "\(cadenceLow)–\(cadenceHigh) spm" : "target after first run"
-        return "Rehab · \(cap) · \(target)"
-    }
-
     private var cadenceTargetLabel: String {
         cadenceLow > 0 ? "Cadence: \(cadenceLow)–\(cadenceHigh)" : "Cadence: Automatic"
     }
@@ -229,12 +239,20 @@ struct ContentView: View {
         }
     }
 
+    /// The run–walk session Run Settings describes, warm-up and cool-down included.
+    private var intervalPlanSetting: RunIntervals? {
+        RunIntervals(repetitions: intervalRepetitions, workSeconds: Double(intervalWorkSeconds),
+                     recoverySeconds: Double(intervalRecoverySeconds),
+                     warmupSeconds: Double(intervalWarmupSeconds), cooldownSeconds: Double(intervalCooldownSeconds))
+    }
+
+    private func minutes(_ seconds: Int) -> String {
+        seconds == 0 ? "Off" : clock(Double(seconds))
+    }
+
     private func startButton(indoor: Bool) -> some View {
         Button {
-            let plan = intervalsEnabled ? RunIntervals(
-                repetitions: intervalRepetitions, workSeconds: Double(intervalWorkSeconds),
-                recoverySeconds: Double(intervalRecoverySeconds)
-            ) : nil
+            let plan = intervalsEnabled ? intervalPlanSetting : nil
             page = plan == nil ? 0 : 1
             Task {
                 await run.start(indoor: indoor, intervals: plan, rehab: RehabSettings.load())
@@ -251,10 +269,14 @@ struct ContentView: View {
 
     @ViewBuilder private func intervalHeading(_ interval: RunIntervals.Position) -> some View {
         switch interval.phase {
+        case .warmup:
+            metric("Warm-up Walk", clock(interval.remaining.rounded(.up)))
         case .work(let repetition):
-            metric("Work \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
+            metric("Run \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
         case .recovery(let repetition):
-            metric("Recovery \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
+            metric("Walk \(repetition) of \(intervalRepetitions)", clock(interval.remaining.rounded(.up)))
+        case .cooldown:
+            metric("Cool-down Walk", clock(interval.remaining.rounded(.up)))
         case .complete:
             Label("Intervals Complete", systemImage: "checkmark.circle")
         }
@@ -289,16 +311,75 @@ struct ContentView: View {
                     if let effort = run.effort { Text(effort.label).foregroundStyle(.tint) }
                 }
                 .font(.caption)
+                TESGauge(score: run.liveScore)
+                    .padding(.top, 2)
+                TESInputsRow(cadence: run.cadence, grade: run.grade,
+                             verticalOscillation: run.verticalOscillation)
             }
             .monospacedDigit()
             .lineLimit(1)
             .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The run's elevation so far, faint along the bottom edge of the screen behind the numbers
+            // (outdoor runs only). The page keeps its layout; the profile fills the space under it.
+            .background {
+                VStack {
+                    Spacer(minLength: 0)
+                    ElevationProfile(altitudes: run.elevationTrace)
+                        .frame(height: 44)
+                }
+                .ignoresSafeArea(edges: .bottom)
+            }
             .tag(0)
 
             if run.rehabSettings.enabled {
                 RehabPageView(run: run, pace: pace, clock: clock, secondsPerPaceUnit: units ? 60 : 96.56064)
                     .tag(5)
             }
+
+            // Effort sits right after the Rehab (cadence) page, ahead of Laps.
+            VStack(alignment: .leading, spacing: 6) {
+                // Effort and heart rate against expected side by side, to leave room for the chart and inputs.
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Effort").font(.caption).foregroundStyle(.secondary)
+                        Text(run.effort?.label ?? "—")
+                            .font(.system(size: 26, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.tint)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("HR vs. Expected").font(.caption).foregroundStyle(.secondary)
+                        let gap = run.liveResidual.map { (($0 >= 0) ? "+" : "") + $0.formatted(.number.precision(.fractionLength(0))) } ?? "—"
+                        Text("\(Text(gap).font(.system(size: 26, weight: .semibold, design: .rounded)))\(Text(" bpm").font(.caption).foregroundStyle(.secondary))")
+                            .monospacedDigit()
+                            .minimumScaleFactor(0.6)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if run.heartRateMissing {
+                    Text("No heart rate · TES paused").font(.caption2).foregroundStyle(.secondary)
+                }
+                // How heart rate has tracked the workload across the run, centred between the numbers above
+                // and the inputs row below.
+                Spacer(minLength: 4)
+                if run.residualTrace.count >= 2 {
+                    ResidualChart(points: run.residualTrace)
+                        .frame(height: 64)
+                }
+                Spacer(minLength: 4)
+                // The same TES inputs row as under the gauge on the Pace page.
+                TESInputsRow(cadence: run.cadence, grade: run.grade,
+                             verticalOscillation: run.verticalOscillation)
+                if run.effort == nil {
+                    Text(run.phase == .paused ? "Run paused" : "Waiting for running data")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .tag(2)
 
             VStack(alignment: .leading, spacing: 10) {
                 if let interval = run.interval {
@@ -317,38 +398,6 @@ struct ContentView: View {
             }
             .padding(.horizontal, 8)
             .tag(1)
-
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Effort").font(.caption).foregroundStyle(.secondary)
-                    Text(run.effort?.label ?? "—").font(.title3.weight(.semibold))
-                }
-                .accessibilityElement(children: .combine)
-                if let score = run.liveScore {
-                    metric("Live TES", score.formatted(.number.precision(.fractionLength(0))))
-                }
-                if let gap = run.liveResidual {
-                    metric("HR vs. Expected", (gap >= 0 ? "+" : "") + gap.formatted(.number.precision(.fractionLength(0))) + " bpm")
-                } else if run.heartRateMissing {
-                    VStack(alignment: .leading, spacing: 2) {
-                        metric("HR vs. Expected", "—")
-                        Text("No heart rate · TES paused")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                if let grade = run.grade {
-                    metric("Grade", grade.formatted(.number.precision(.fractionLength(1))) + "%")
-                }
-                if let cadence = run.cadence {
-                    metric("Cadence", "\(Int(cadence.rounded())) spm")
-                }
-                if run.effort == nil {
-                    Text(run.phase == .paused ? "Run paused" : "Waiting for running data")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 8)
-            .tag(2)
 
             VStack(spacing: 8) {
                 Button(run.phase == .paused ? "Resume" : "Pause",
@@ -411,6 +460,13 @@ struct ContentView: View {
                 if let result = summary.result {
                     metric("Score", result.adjusted.formatted(.number.precision(.fractionLength(0))))
                     metric("Range", ScoreRange(score: result.adjusted).rawValue)
+                    // The whole run's heart rate against expected, as on the Effort page during the run.
+                    if let trace = summary.residualTrace, trace.count >= 2 {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Heart Rate vs. Expected").font(.caption).foregroundStyle(.secondary)
+                            ResidualChart(points: trace).frame(height: 70)
+                        }
+                    }
                     ForEach(EffortClass.allCases, id: \.self) { band in
                         let time = result.time(in: band)
                         if time >= 1 { metric(band.label, clock(time)) }
@@ -418,7 +474,6 @@ struct ContentView: View {
                     if summary.hardDownhillSeconds >= 60 {
                         metric("Hard Effort Downhill", clock(summary.hardDownhillSeconds))
                     }
-                    metric("Average Heart Rate", bpm(result.averageHeartRate))
                     if let expected = result.expectedHeartRate {
                         metric("Expected Heart Rate", bpm(expected))
                     }
@@ -438,6 +493,24 @@ struct ContentView: View {
                 if summary.indoor == true, summary.result != nil {
                     Text("Scored at a fixed 0.5% grade.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if let inputs = summary.inputs {
+                // The averages of what TES scored on: everything that went into the number above.
+                Section("What TES Scored") {
+                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+                        GridRow {
+                            inputAverage("Heart Rate", "\(Int(inputs.heartRate.rounded()))", "bpm")
+                            inputAverage("Pace", pace(inputs.pace), "")
+                        }
+                        GridRow {
+                            inputAverage("Cadence", "\(Int(inputs.cadence.rounded()))", "spm")
+                            inputAverage("Grade", inputs.grade.formatted(.number.precision(.fractionLength(1))), "%")
+                        }
+                        GridRow {
+                            inputAverage("VO", inputs.verticalOscillation.formatted(.number.precision(.fractionLength(1))), "cm")
+                        }
+                    }
                 }
             }
             if let result = summary.result {
@@ -463,17 +536,6 @@ struct ContentView: View {
                     }
                 }
             }
-            if let replay = run.lastReplay {
-                Section("Field Recording") {
-                    Text("The CSV includes timestamps, heart rate, pace, cadence, vertical oscillation, grade, altitude, and your optional session RPE. Timestamps and altitude can suggest where you ran. GPS coordinates are excluded.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    let export = RunCSV(summary: summary, replay: replay, rating: feeling(for: summary).wrappedValue)
-                    ShareLink(item: export, preview: SharePreview("TES Inputs and Session RPE")) {
-                        Label("Share CSV", systemImage: "square.and.arrow.up")
-                    }
-                }
-            }
             if let rehab = summary.rehab {
                 Section("Next Run") {
                     if let target = rehab.nextCadenceTarget {
@@ -489,6 +551,17 @@ struct ContentView: View {
             }
         }
         .navigationTitle("Summary")
+    }
+
+    private func inputAverage(_ name: String, _ value: String, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.caption2).foregroundStyle(.secondary)
+            Text("\(Text(value).font(.headline))\(Text(unit.isEmpty ? "" : " " + unit).font(.caption2).foregroundStyle(.secondary))")
+                .monospacedDigit()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .accessibilityElement(children: .combine)
     }
 
     private func metric(_ name: String, _ value: String) -> some View {

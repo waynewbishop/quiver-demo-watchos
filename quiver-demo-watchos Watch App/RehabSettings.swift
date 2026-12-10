@@ -28,6 +28,8 @@ nonisolated struct RehabSettings: Codable, Equatable, Sendable {
 
     /// Steps a minute either side of the target's centre.
     static let targetHalfWidth = 4
+    /// Steps a minute beyond the target that still count as close: shown in yellow, and no tap.
+    static let closeMargin = 3
     static let defaultLoadCap = 25
 
     var enabled: Bool
@@ -37,6 +39,15 @@ nonisolated struct RehabSettings: Codable, Equatable, Sendable {
     var driftAlert: Bool
 
     static let off = RehabSettings(enabled: false, cadenceTarget: nil, loadCap: nil, cadenceTaps: false, driftAlert: false)
+
+    /// Where a running cadence sits against the target: inside it, close to it, or beyond the close zone.
+    nonisolated enum Zone: Equatable, Sendable { case inTarget, close, low, high }
+
+    static func zone(of cadence: Double, target: ClosedRange<Int>) -> Zone {
+        if cadence >= Double(target.lowerBound) && cadence <= Double(target.upperBound) { return .inTarget }
+        if cadence >= Double(target.lowerBound - closeMargin) && cadence <= Double(target.upperBound + closeMargin) { return .close }
+        return cadence < Double(target.lowerBound) ? .low : .high
+    }
 
     /// Reads the saved options, filling in the defaults Run Settings shows before anything is saved.
     static func load(from defaults: UserDefaults = .standard) -> RehabSettings {

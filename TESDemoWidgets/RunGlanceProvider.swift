@@ -20,7 +20,12 @@ struct RunGlanceProvider: TimelineProvider {
         let run: RunGlance?
         let rehab: RehabGlance?
         let metric: Bool
+        /// High for three hours after a run, so the Smart Stack brings Last Run and Rehab Load up then.
+        var relevance: TimelineEntryRelevance? = nil
     }
+
+    /// How long after a run the Smart Stack should favour these widgets.
+    static let freshFor: TimeInterval = 3 * 3600
 
     func placeholder(in context: Context) -> Entry {
         Entry(date: .now, run: RunGlance(date: .now, meters: 8200, score: 68),
@@ -33,7 +38,21 @@ struct RunGlanceProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: (Timeline<Entry>) -> Void) {
-        completion(Timeline(entries: [currentEntry()], policy: .never))
+        let entry = currentEntry()
+        let latest = [entry.run?.date, entry.rehab?.date].compactMap { $0 }.max()
+        guard let latest, Date.now.timeIntervalSince(latest) < Self.freshFor else {
+            completion(Timeline(entries: [entry], policy: .never))
+            return
+        }
+        // Promoted now, then an identical entry with no promotion once the run is three hours old.
+        let fadeAt = latest.addingTimeInterval(Self.freshFor)
+        var fresh = entry
+        fresh.relevance = TimelineEntryRelevance(score: 100, duration: fadeAt.timeIntervalSinceNow)
+        var stale = entry
+        stale.relevance = TimelineEntryRelevance(score: 0)
+        completion(Timeline(entries: [fresh, Entry(date: fadeAt, run: stale.run, rehab: stale.rehab,
+                                                   metric: stale.metric, relevance: stale.relevance)],
+                            policy: .never))
     }
 
     private func currentEntry() -> Entry {

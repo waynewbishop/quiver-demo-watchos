@@ -59,7 +59,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What TES reads").font(.headline)
             reason("Heart rate", "Effort and your baseline")
-            reason("Pace, cadence, bounce", "How you’re moving")
+            reason("Pace, cadence, VO", "How you’re moving")
             reason("Location", "Hills, from grade")
             reason("Health", "Saves each run")
             Button {
@@ -80,10 +80,10 @@ struct OnboardingView: View {
     private var setup: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Your runs").font(.headline)
-            Toggle("Kilometers", isOn: $units)
-            Toggle("Walk–Run Intervals", isOn: $intervalsEnabled)
+            Toggle("Miles", isOn: Binding(get: { !units }, set: { units = !$0 }))
+            Toggle("Run–Walk Intervals", isOn: $intervalsEnabled)
             Toggle("Rehab Mode", isOn: $rehabEnabled)
-            Text("Rehab Mode shows cadence and a load cap while you run. Change these anytime in Run Settings.")
+            Text("Rehab Mode shows cadence and a load cap while you run. Set run, walk and repeat times, and change any of these, in Run Settings.")
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Continue") { step = .baseline }
                 .buttonStyle(.borderedProminent)

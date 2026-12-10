@@ -23,11 +23,20 @@ struct LastRunWidget: Widget {
                     .widgetAccentable()
                 if let run = entry.run {
                     let distance = run.meters / (entry.metric ? 1000 : 1609.344)
-                    Text(distance.formatted(.number.precision(.fractionLength(1))) + (entry.metric ? " km" : " mi"))
-                        .font(.headline)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(distance.formatted(.number.precision(.fractionLength(1))) + (entry.metric ? " km" : " mi"))
+                            .font(.headline)
+                        Spacer(minLength: 4)
+                        if let score = run.score {
+                            Text("TES " + score.formatted(.number.precision(.fractionLength(0))))
+                                .font(.headline)
+                        }
+                    }
                     if let score = run.score {
-                        Text("TES " + score.formatted(.number.precision(.fractionLength(0))))
-                            .font(.caption2)
+                        // The same gauge as the Pace page; VoiceOver reads the range name.
+                        ZoneGauge(value: score, maximum: WidgetGauges.tesMaximum)
+                            .accessibilityLabel("True Effort Score")
+                            .accessibilityValue("\(Int(score.rounded())), \(ScoreRange(score: score).rawValue)")
                     }
                 } else {
                     Text("Start a run").font(.headline)

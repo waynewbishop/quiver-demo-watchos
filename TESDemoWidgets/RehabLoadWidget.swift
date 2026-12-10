@@ -24,10 +24,21 @@ struct RehabLoadWidget: Widget {
                     .widgetAccentable()
                 if let rehab = entry.rehab {
                     let load = rehab.load.formatted(.number.precision(.fractionLength(0)))
-                    Text(rehab.cap.map { "\(load) of \($0)" } ?? "Load \(load)")
-                        .font(.headline)
-                    if let detail = detail(for: rehab) {
-                        Text(detail).font(.caption2)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(rehab.cap.map { "\(load) of \($0)" } ?? "Load \(load)")
+                            .font(.headline)
+                        Spacer(minLength: 4)
+                        if let cadence = rehab.cadence {
+                            Text("\(Int(cadence.rounded())) spm").font(.caption2)
+                        }
+                    }
+                    if let cap = rehab.cap {
+                        // The same Load bar as the Rehab page: quarters of the cap, red in the last one.
+                        ZoneGauge(value: rehab.load, maximum: Double(cap))
+                            .accessibilityLabel("Load against cap")
+                            .accessibilityValue(rehab.inTarget.map {
+                                $0.formatted(.percent.precision(.fractionLength(0))) + " of running in cadence target"
+                            } ?? "")
                     }
                 } else {
                     Text("No Rehab run yet").font(.headline)
@@ -40,12 +51,5 @@ struct RehabLoadWidget: Widget {
         .configurationDisplayName("Rehab Load")
         .description("See your last Rehab run's load against its cap, and your running cadence.")
         .supportedFamilies([.accessoryRectangular])
-    }
-
-    private func detail(for rehab: RehabGlance) -> String? {
-        let cadence = rehab.cadence.map { "\(Int($0.rounded())) spm" }
-        let target = rehab.inTarget.map { $0.formatted(.percent.precision(.fractionLength(0))) + " in target" }
-        let parts = [cadence, target].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

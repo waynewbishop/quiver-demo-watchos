@@ -13,10 +13,11 @@
 
 import Foundation
 
-/// A repeating timed workout driven by the HealthKit active clock.
+/// A run–walk session driven by the HealthKit active clock: an optional warm-up walk, run and walk blocks
+/// repeated, then an optional cool-down walk.
 struct RunIntervals: Codable, Equatable, Sendable {
     enum Phase: Equatable, Sendable {
-        case work(Int), recovery(Int), complete
+        case warmup, work(Int), recovery(Int), cooldown, complete
     }
 
     struct Position: Equatable, Sendable {
@@ -27,26 +28,64 @@ struct RunIntervals: Codable, Equatable, Sendable {
     let repetitions: Int
     let workSeconds: TimeInterval
     let recoverySeconds: TimeInterval
+    let warmupSeconds: TimeInterval
+    let cooldownSeconds: TimeInterval
 
-    init?(repetitions: Int, workSeconds: TimeInterval, recoverySeconds: TimeInterval) {
+    init?(repetitions: Int, workSeconds: TimeInterval, recoverySeconds: TimeInterval,
+          warmupSeconds: TimeInterval = 0, cooldownSeconds: TimeInterval = 0) {
         guard (1...20).contains(repetitions), workSeconds > 0, recoverySeconds > 0,
-              (workSeconds + recoverySeconds).isFinite else { return nil }
+              warmupSeconds >= 0, cooldownSeconds >= 0,
+              (warmupSeconds + workSeconds + recoverySeconds + cooldownSeconds).isFinite else { return nil }
         self.repetitions = repetitions
         self.workSeconds = workSeconds
         self.recoverySeconds = recoverySeconds
+        self.warmupSeconds = warmupSeconds
+        self.cooldownSeconds = cooldownSeconds
     }
+
+    /// The whole session, warm-up and cool-down included. The last run block has no walk after it.
+    var totalSeconds: TimeInterval {
+        warmupSeconds + Double(repetitions - 1) * (workSeconds + recoverySeconds) + workSeconds + cooldownSeconds
+    }
+
+    /// Minutes of running across all the run blocks.
+    var runningSeconds: TimeInterval { Double(repetitions) * workSeconds }
 
     /// Finds the active phase without accumulating timer drift.
     func position(at seconds: TimeInterval) -> Position {
-        let cycle = workSeconds + recoverySeconds
-        let finish = Double(repetitions - 1) * cycle + workSeconds
-        guard seconds.isFinite, seconds < finish else { return Position(phase: .complete, remaining: 0) }
+        guard seconds.isFinite else { return Position(phase: .complete, remaining: 0) }
         let elapsed = max(0, seconds)
-        let repetition = Int(elapsed / cycle) + 1
-        let position = elapsed.truncatingRemainder(dividingBy: cycle)
+        if elapsed < warmupSeconds {
+            return Position(phase: .warmup, remaining: warmupSeconds - elapsed)
+        }
+        let cycle = workSeconds + recoverySeconds
+        let blocks = elapsed - warmupSeconds
+        let finish = Double(repetitions - 1) * cycle + workSeconds
+        if blocks >= finish {
+            let intoCooldown = blocks - finish
+            return intoCooldown < cooldownSeconds
+                ? Position(phase: .cooldown, remaining: cooldownSeconds - intoCooldown)
+                : Position(phase: .complete, remaining: 0)
+        }
+        let repetition = Int(blocks / cycle) + 1
+        let position = blocks.truncatingRemainder(dividingBy: cycle)
         if position < workSeconds {
             return Position(phase: .work(repetition), remaining: workSeconds - position)
         }
         return Position(phase: .recovery(repetition), remaining: cycle - position)
+    }
+
+    // Checkpoints written before warm-up and cool-down existed have neither; read them as zero.
+    private enum CodingKeys: String, CodingKey {
+        case repetitions, workSeconds, recoverySeconds, warmupSeconds, cooldownSeconds
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repetitions = try c.decode(Int.self, forKey: .repetitions)
+        workSeconds = try c.decode(TimeInterval.self, forKey: .workSeconds)
+        recoverySeconds = try c.decode(TimeInterval.self, forKey: .recoverySeconds)
+        warmupSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .warmupSeconds) ?? 0
+        cooldownSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .cooldownSeconds) ?? 0
     }
 }
